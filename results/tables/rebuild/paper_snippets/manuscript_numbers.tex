@@ -10,6 +10,8 @@
 \newcommand{\NWinFifty}{366}% artifacts/unique_window_counts.csv: w=50 -> n_windows
 \newcommand{\NWinHundred}{183}% artifacts/unique_window_counts.csv: w=100 -> n_windows
 \newcommand{\NWinTwoHundred}{91}% artifacts/unique_window_counts.csv: w=200 -> n_windows
+\newcommand{\SupRawAccPct}{96.3}% ../supervised_summary.csv: feature_set=original, model=rf, curated=True -> accuracy_mean x 100
+\newcommand{\SupCombinedAccPct}{95.8}% ../supervised_summary.csv: feature_set=combined, model=rf, curated=True -> accuracy_mean x 100
 \newcommand{\AucFullAllThree}{0.91}% exact/exact_binary_auc.csv: subset=all_three, scoring=znorm -> auc
 \newcommand{\AucFullNetPhys}{0.87}% exact/exact_binary_auc.csv: subset=network_physical, scoring=znorm -> auc
 \newcommand{\AucFullConnNet}{0.84}% exact/exact_binary_auc.csv: subset=c2_network, scoring=znorm -> auc
@@ -45,6 +47,7 @@
 \newcommand{\AucWinTwentyFiveBlockHi}{0.92}% windowed/window_dependence.csv: w=25, block_len=10 -> ci_hi
 \newcommand{\AucWinShufTwentyFive}{0.53}% windowed/windowed_detection.csv: w=25, arm=shuffled, subset=all_three, scoring=znorm -> mean
 \newcommand{\AucWinSybilConnTwentyFive}{0.92}% windowed/windowed_attribution.csv: w=25, attack_class=Sybil Attack, manifold=c2 -> mean
+\newcommand{\AucWinBlackholePhysTwentyFive}{0.54}% windowed/windowed_attribution.csv: w=25, attack_class=Blackhole Attack, manifold=physical -> mean
 \newcommand{\AucWinFifty}{0.90}% windowed/windowed_detection.csv: w=50, arm=ordered, subset=all_three, scoring=znorm -> mean
 \newcommand{\AucWinFiftyLo}{0.87}% windowed/windowed_detection.csv: w=50, arm=ordered, subset=all_three, scoring=znorm -> ci_lo
 \newcommand{\AucWinFiftyHi}{0.93}% windowed/windowed_detection.csv: w=50, arm=ordered, subset=all_three, scoring=znorm -> ci_hi
@@ -52,6 +55,7 @@
 \newcommand{\AucWinFiftyBlockHi}{0.96}% windowed/window_dependence.csv: w=50, block_len=10 -> ci_hi
 \newcommand{\AucWinShufFifty}{0.57}% windowed/windowed_detection.csv: w=50, arm=shuffled, subset=all_three, scoring=znorm -> mean
 \newcommand{\AucWinSybilConnFifty}{0.93}% windowed/windowed_attribution.csv: w=50, attack_class=Sybil Attack, manifold=c2 -> mean
+\newcommand{\AucWinBlackholePhysFifty}{0.58}% windowed/windowed_attribution.csv: w=50, attack_class=Blackhole Attack, manifold=physical -> mean
 \newcommand{\AucWinHundred}{0.94}% windowed/windowed_detection.csv: w=100, arm=ordered, subset=all_three, scoring=znorm -> mean
 \newcommand{\AucWinHundredLo}{0.90}% windowed/windowed_detection.csv: w=100, arm=ordered, subset=all_three, scoring=znorm -> ci_lo
 \newcommand{\AucWinHundredHi}{0.97}% windowed/windowed_detection.csv: w=100, arm=ordered, subset=all_three, scoring=znorm -> ci_hi
@@ -59,6 +63,7 @@
 \newcommand{\AucWinHundredBlockHi}{0.98}% windowed/window_dependence.csv: w=100, block_len=10 -> ci_hi
 \newcommand{\AucWinShufHundred}{0.57}% windowed/windowed_detection.csv: w=100, arm=shuffled, subset=all_three, scoring=znorm -> mean
 \newcommand{\AucWinSybilConnHundred}{0.93}% windowed/windowed_attribution.csv: w=100, attack_class=Sybil Attack, manifold=c2 -> mean
+\newcommand{\AucWinBlackholePhysHundred}{0.61}% windowed/windowed_attribution.csv: w=100, attack_class=Blackhole Attack, manifold=physical -> mean
 \newcommand{\AucWinTwoHundred}{0.91}% windowed/windowed_detection.csv: w=200, arm=ordered, subset=all_three, scoring=znorm -> mean
 \newcommand{\AucWinTwoHundredLo}{0.84}% windowed/windowed_detection.csv: w=200, arm=ordered, subset=all_three, scoring=znorm -> ci_lo
 \newcommand{\AucWinTwoHundredHi}{0.97}% windowed/windowed_detection.csv: w=200, arm=ordered, subset=all_three, scoring=znorm -> ci_hi
@@ -66,6 +71,7 @@
 \newcommand{\AucWinTwoHundredBlockHi}{0.97}% windowed/window_dependence.csv: w=200, block_len=10 -> ci_hi
 \newcommand{\AucWinShufTwoHundred}{0.59}% windowed/windowed_detection.csv: w=200, arm=shuffled, subset=all_three, scoring=znorm -> mean
 \newcommand{\AucWinSybilConnTwoHundred}{0.93}% windowed/windowed_attribution.csv: w=200, attack_class=Sybil Attack, manifold=c2 -> mean
+\newcommand{\AucWinBlackholePhysTwoHundred}{0.56}% windowed/windowed_attribution.csv: w=200, attack_class=Blackhole Attack, manifold=physical -> mean
 \newcommand{\LatMacProbe}{3.58}% artifacts/latency_by_host.csv: host=Olivers-MacBook-Pro.local, mode=per_flow -> mean_s
 \newcommand{\LatMacProbePNinetyFive}{3.86}% artifacts/latency_by_host.csv: host=Olivers-MacBook-Pro.local, mode=per_flow -> p95_s
 \newcommand{\LatMacFull}{5.79}% artifacts/latency_by_host.csv: host=Olivers-MacBook-Pro.local, mode=per_flow_exact -> mean_s

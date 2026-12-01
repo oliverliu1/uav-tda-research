@@ -179,6 +179,12 @@ def _spec() -> list:
         out.append(Num(f"NWin{tag}", "artifacts/unique_window_counts.csv", {"w": w},
                        "n_windows", fmt=",.0f"))
 
+    # Supervised context (published top-level table, curated Random Forest).
+    sup = "../supervised_summary.csv"
+    for name, feature_set in (("SupRawAccPct", "original"), ("SupCombinedAccPct", "combined")):
+        out.append(Num(name, sup, {"feature_set": feature_set, "model": "rf", "curated": True},
+                       "accuracy_mean", fmt=".1f", scale=100.0))
+
     # Per-flow detection, full test split.
     for tag, subset in _SUBSETS.items():
         out.append(Num(f"AucFull{tag}", exact, {"subset": subset, "scoring": "znorm"}, "auc"))
@@ -227,6 +233,8 @@ def _spec() -> list:
             Num(f"AucWinShuf{tag}", det, {"w": w, "arm": "shuffled", **top}, "mean"),
             Num(f"AucWinSybilConn{tag}", attr,
                 {"w": w, "attack_class": "Sybil Attack", "manifold": "c2"}, "mean"),
+            Num(f"AucWinBlackholePhys{tag}", attr,
+                {"w": w, "attack_class": "Blackhole Attack", "manifold": "physical"}, "mean"),
         ]
 
     # Latency, per decision, by host.
