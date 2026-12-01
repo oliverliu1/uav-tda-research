@@ -25,6 +25,7 @@ from .paths import REPO_ROOT
 from .provenance import write_provenance
 
 NUMBERS_FILE = "manuscript_numbers.tex"
+ROW_COUNT = "#rows"  # Num.col value: count the selected rows
 
 
 @dataclass(frozen=True)
@@ -33,6 +34,7 @@ class Num:
 
     ``where`` maps column -> value and must select exactly one row (``None`` selects an
     empty cell). ``over`` = (where, col) divides by another cell of the same CSV.
+    ``col="#rows"`` gives the number of rows ``where`` selects instead of a cell.
     """
 
     name: str
@@ -54,6 +56,8 @@ def _cell(df: pd.DataFrame, where: dict, col: str, num: Num) -> float:
         else:
             sel &= df[key] == want
     hit = df[sel]
+    if col == ROW_COUNT:
+        return float(len(hit))
     if len(hit) != 1:
         raise ValueError(f"manuscript number {num.name}: {num.csv} {where} matched "
                          f"{len(hit)} rows, expected 1")
@@ -178,6 +182,12 @@ def _spec() -> list:
     for w, tag in _W.items():
         out.append(Num(f"NWin{tag}", "artifacts/unique_window_counts.csv", {"w": w},
                        "n_windows", fmt=",.0f"))
+        out.append(Num(f"NWinNearNormal{tag}", "artifacts/unique_window_counts.csv", {"w": w},
+                       "n_near_normal", fmt=",.0f"))
+        # Windows labelled Normal Traffic: rows of the first ordered repeat (all repeats
+        # contain the same windows).
+        out.append(Num(f"NWinNormal{tag}", f"windowed/run_w{w}_ordered0.csv",
+                       {"majority_label": "Normal Traffic"}, ROW_COUNT, fmt=",.0f"))
 
     # Supervised context (published top-level table, curated Random Forest).
     sup = "../supervised_summary.csv"

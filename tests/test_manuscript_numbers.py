@@ -154,3 +154,13 @@ def test_methodology_numbers_resolve_against_committed_files():
     assert values["NTestNormal"] == "3{,}926" and values["NTestAttack"] == "14{,}400"
     assert [values[f"NWin{t}"] for t in ("TwentyFive", "Fifty", "Hundred", "TwoHundred")] == [
         "733", "366", "183", "91"]
+
+
+def test_row_count_numbers(tmp_path):
+    rebuild = _rebuild(tmp_path)
+    num = mn.Num("N", "exact/t.csv", {"subset": "all_three"}, mn.ROW_COUNT, fmt=",.0f")
+    assert mn.resolve(rebuild, num) == "2"
+    values = mn.build_numbers(REBUILD)
+    assert [values[f"NWinNormal{t}"] for t in ("TwentyFive", "Fifty", "Hundred", "TwoHundred")] == [
+        "172", "86", "43", "21"]
+    assert values["NWinNearNormalTwentyFive"] == "43"
