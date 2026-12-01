@@ -307,8 +307,6 @@ On the full test split of \NTestFlows{} flows (\NTestNormal{} Normal Traffic and
 
 \textit{Operating point.} Figure~\ref{fig:roc} shows the ROC curves. The threshold of Eq.~\eqref{eq:threshold}, set at the 95th percentile of validation Normal Traffic scores, produces a false-positive rate of \OpFprPct{}\% on test Normal Traffic, close to the nominal 5\%, so the calibration transfers across splits. At this threshold the detector flags a fraction \OpTpr{} of attack flows. Detection is uneven across attacks: \OpTprSybil{} for Sybil and \OpTprFlooding{} for Flooding, but only \OpTprBlackhole{} for Blackhole and \OpTprWormhole{} for Wormhole. At a 5\% false-positive budget the per-flow detector is therefore effective against the two volumetric attacks and weak against the two routing attacks, even though the AUC shows that routing-attack flows are ranked above Normal Traffic more often than not.
 
-\textit{Changes from the extended abstract.} The extended abstract of this paper reported an AUC of $0.86$ for the Network and Physical pair from a three-seed probe that summed raw scores, and found the all-three detector no better and more variable. With normalized scores the all-three detector is the best subset in both the ten-seed probe and the full test split, and the full test split replaces the sampled, truncated estimate with one computed on every test flow.
-
 \subsection{Per-Attack Manifold Attribution, Per-Flow}
 \label{sec:attribution}
 
