@@ -9,6 +9,7 @@
 \usepackage{longtable,tabularx}
 \usepackage{tikz}
 \usepackage{pgfplots}
+\usepackage{catchfile}
 % compat=1.17 builds on TeX Live 2021 and later; the submitted abstract used 1.18.
 \pgfplotsset{compat=1.17}
 
@@ -17,6 +18,9 @@
 % paths.tex says where those generated files are (the repo here; the bundle on Overleaf).
 \input{paths}
 \input{\rebuild/paper_snippets/manuscript_numbers.tex}
+
+% Marks text that has not been rewritten yet. No \draftnote may remain at submission.
+\newcommand{\draftnote}[1]{\par\noindent\textcolor{red}{\textbf{[Draft note: #1]}}\par}
 \setlength\LTleft{0pt} 
 
 \usetikzlibrary{shapes.geometric, arrows.meta, positioning, calc}
@@ -33,13 +37,13 @@ and Liang Sun, Ph.D.\footnote{Associate Professor, Department of Mechanical Engi
 \maketitle
 
 \begin{abstract}
-Unmanned aerial vehicle (UAV) swarms are now central to intelligence, surveillance, and reconnaissance, but methods for detecting attacks on their networks have not kept pace with adversary capabilities. Existing machine-learning-based intrusion detectors for UAV networks rely on supervised classifiers that exhibit substantial performance degradation under distribution shift and assume access to labeled adversarial training data. We apply persistent homology to UAV swarm intrusion detection on the UAVIDS-2025 benchmark. Following the functional categorization in the dataset's source paper, we partition each network flow into three pairwise-disjoint subspaces (Connection, Traffic Volume, and Performance) and compute Wasserstein-2 distances from per-flow persistence diagrams to a reference cloud of normal traffic. The resulting detector requires no exposure to attack labels at any stage of calibration. Across three random seeds, a label-free binary detector restricted to the Traffic Volume and Performance subspaces achieves an area under the receiver operating characteristic curve of $0.86 \pm 0.00$, and per-attack one-versus-rest attribution AUCs range from $0.74$ to $0.87$ on the subspace where each of four attack classes produces its strongest signal. Three of four per-attack attributions agree with the feature-level signature predictions in the source paper. The single divergence, Sybil attacks manifesting on the Traffic Volume subspace rather than the predicted Connection subspace, we discuss as a hypothesis about what topological analysis reveals beyond feature-level inspection. We position the method as a complement to supervised classification: supervised baselines achieve higher classification accuracy, while our detector provides functional-subsystem-level attribution without requiring labeled adversary data. The full manuscript will compare per-flow and time-windowed variants of the method at matched compute budgets and characterize onboard latency for UAV deployment.
+Unmanned aerial vehicle (UAV) swarms are now central to intelligence, surveillance, and reconnaissance, but methods for detecting attacks on their networks have not kept pace with adversary capabilities. Existing machine-learning-based intrusion detectors for UAV networks rely on supervised classifiers that exhibit substantial performance degradation under distribution shift and assume access to labeled adversarial training data. We apply persistent homology to UAV swarm intrusion detection on the UAVIDS-2025 benchmark. Following the functional categorization in the dataset's source paper, we partition each network flow into three pairwise-disjoint subspaces (Connection, Traffic Volume, and Performance) and compute Wasserstein-2 distances from per-flow persistence diagrams to a reference cloud of normal traffic. Per-subspace scores are normalized on validation normal traffic and summed. The resulting detector requires no exposure to attack labels at any stage of calibration. On the full test split of \NTestFlows{} flows, the detector achieves an area under the receiver operating characteristic curve (AUC) of \AucFullAllThree{}, with a 95\% block-bootstrap interval of [\AucFullAllThreeBlockLo{}, \AucFullAllThreeBlockHi{}]. Per-attack one-versus-rest attribution AUCs range from \AucAttrWormhole{} to \AucAttrSybil{} on the subspace where each of four attack classes produces its strongest signal, and three of the four attributions agree with the feature-level signature predictions in the source paper. We also evaluate a time-windowed variant that scores windows of 25 to 200 consecutive flows. It reaches window-level AUCs of \AucWinTwentyFive{} to \AucWinHundred{} on traffic in recorded order, depends on that order, and costs two to three orders of magnitude less computation per decision at the smallest window size. It also recovers the predicted Sybil signature on the Connection subspace, which the per-flow detector places on Traffic Volume. Measured on a Raspberry Pi 5, a per-flow decision takes \LatPiProbe{} to \LatPiFull{} seconds and a window decision takes from \LatPiWTwentyFiveMs{} milliseconds to about one second. We position the method as a complement to supervised classification: supervised baselines achieve higher classification accuracy, while our detector provides detection and functional-subsystem-level attribution without requiring labeled adversary data.
 \end{abstract}
 
 \section{Introduction}
 
 % Motivating the work: what is happening in the world?
-\lettrine{U}{nmanned} aerial vehicle (UAV) swarms have become operationally central to modern intelligence, surveillance, and reconnaissance (ISR). The 2022-2025 conflict in Ukraine has demonstrated the scale of this shift. Nearly four thousand HX-2 Karma autonomous UAVs from Helsing were committed to Ukrainian forces in 2024 \cite{Bendett}. These swarm-capable drones are described as immune to electronic warfare, and are designed to operate without continuous communication to a master node or ground operator \cite{Helsing}. The 2025 India-Pakistan border conflict saw autonomous ISR swarms used as a force multiplier, providing continuity in tactical decision-making during the most serious exchange between the two nuclear powers in decades \cite{Sareen}. The United States Department of War has correspondingly accelerated its investment in drone swarm capabilities, with the 2026 ``Crucible'' demonstration event requiring autonomous completion of end-to-end ISR mission sets by swarms of at least four UAVs in simultaneous operation \cite{Harper}.
+\lettrine{U}{nmanned} aerial vehicle (UAV) swarms have become operationally central to modern intelligence, surveillance, and reconnaissance (ISR). The 2022-2025 conflict in Ukraine has demonstrated the scale of this shift. Nearly four thousand HX-2 Karma autonomous UAVs from Helsing were committed to Ukrainian forces in 2024 \cite{Bendett}. These swarm-capable drones are described by their manufacturer as resistant to electronic warfare, and are designed to operate without continuous communication to a master node or ground operator \cite{Helsing}. The 2025 India-Pakistan border conflict saw autonomous ISR swarms used as a force multiplier, providing continuity in tactical decision-making during the most serious exchange between the two nuclear powers in decades \cite{Sareen}. The United States Department of War has correspondingly accelerated its investment in drone swarm capabilities, with the 2026 ``Crucible'' demonstration event requiring autonomous completion of end-to-end ISR mission sets by swarms of at least four UAVs in simultaneous operation \cite{Harper}.
 
 % There is a gap in the real world defensive systems for UAV swarm security 
 With UAV swarm deployment accelerating across major military powers \cite{Bendett, Sareen, Harper}, their attack surface that allows adversarial exploitation has correspondingly increased \cite{Rugo}. Gaps exist in current defensive techniques against electronic warfare and offensive cyber operations that target UAV swarm networks. Computational cost is believed to be the bottleneck on expanding security from policy-based countermeasures to applicable real-world systems. Limited resources, endpoint monitoring tools lacking commercial availability, and variable environments without fixed topology are cited as factors that hamper UAV swarm intrusion detection systems \cite{Rugo}.
@@ -47,62 +51,74 @@ With UAV swarm deployment accelerating across major military powers \cite{Bendet
 % The gap is against THESE ATTACKS, and due to THESE REASONS
 Specific threat vectors for which current detection methods are not well-suited include synchronization attacks, beam-forming interference, and command-link compromise \cite{Cevik}. This problem is exacerbated because machine-learning based approaches to network intrusion detection systems are susceptible to adversarial attacks and distribution shifts \cite{Wang}. Meanwhile, the lack of clean, labeled datasets that contain adversarial perturbation is rarely available \cite{KacemBenjamin}, further hindering developments in robustness for UAV swarm security systems.
 
-In this study, persistent homology is applied to the problem of intrusion detection in UAV swarms using the UAVIDS-2025 benchmark dataset \cite{Zeng}. Consistent with the functional categorization introduced in the source paper, each network flow feature vector is decomposed into three pairwise-disjoint subspaces: Connection (C2), Traffic Volume (Network), and Performance (Physical). Persistent homology is then computed independently within each subspace to characterize the underlying topological structure of the corresponding flow representation. To quantify anomalous behavior, the Wasserstein-2 distance between each flow’s persistence diagram and a reference distribution constructed from normal traffic is used to define a topology-based anomaly score. Notably, the detection framework is calibrated exclusively on benign traffic and does not rely on attack labels at any stage.
+In this study, persistent homology is applied to the problem of intrusion detection in UAV swarms using the UAVIDS-2025 benchmark dataset \cite{Zeng}. Consistent with the functional categorization introduced in the source paper, each network flow feature vector is decomposed into three pairwise-disjoint subspaces: Connection (C2), Traffic Volume (Network), and Performance (Physical). Persistent homology is then computed independently within each subspace to characterize the underlying topological structure of the corresponding flow representation. To quantify anomalous behavior, the Wasserstein-2 distance between each flow’s persistence diagram and a reference distribution constructed from normal traffic is used to define a topology-based anomaly score. Per-subspace scores are normalized on validation normal traffic and summed. The detection framework is calibrated exclusively on benign traffic and does not rely on attack labels at any stage. We evaluate this per-flow detector together with a time-windowed variant that scores a window of consecutive flows with a single diagram per subspace, and we measure the cost of both on a laptop and on a Raspberry Pi 5.
 %In this work, we apply persistent homology to UAV swarm intrusion detection on the UAVIDS-2025 benchmark \cite{Zeng}. Following the functional categorization in the dataset's source paper, we partition each network flow's feature vector into three pairwise-disjoint subspaces: Connection (C2), Traffic Volume (Network), and Performance (Physical). We compute persistence diagrams independently within each subspace. Per-flow Wasserstein-2 distances to a reference cloud of normal traffic yield an anomaly score. The detector uses no attack labels at any stage of calibration.
 
-We find that each of the four attack classes manifests its strongest signal on a specific subspace, and the attribution is reproducible across three independent random seeds. A label-free binary detector restricted to the Network and Physical subspaces achieves AUC of $0.86 \pm 0.00$. Three of four per-attack attributions agree with the feature-level signature predictions in the source paper. The one divergence, Sybil attacks manifesting on the network rather than the predicted Connection subspace, we discuss as a hypothesis about what topological analysis reveals beyond feature-level inspection.
+We find that the label-free per-flow detector using all three subspaces achieves an AUC of \AucFullAllThree{} on the full test split, with a 95\% block-bootstrap interval of [\AucFullAllThreeBlockLo{}, \AucFullAllThreeBlockHi{}]. Each of the four attack classes manifests its strongest signal on a specific subspace, and three of the four per-attack attributions agree with the feature-level signature predictions in the source paper. The one divergence is Sybil, which the per-flow detector places on the Network subspace and not on the predicted Connection subspace. The time-windowed variant reaches window-level AUCs of \AucWinTwentyFive{} to \AucWinHundred{} at a per-decision cost two to three orders of magnitude lower at the smallest window size, and it places Sybil on the Connection subspace, as predicted. Its results depend on the order of the flows, and its attribution is coarser.
 
-This extended abstract addresses the following research questions:
+This paper addresses the following research questions:
 \begin{enumerate}
     \item Do distinct attack classes in UAVIDS-2025 produce topologically distinguishable signatures on a per-manifold basis, and if so, which manifold is dominant for each attack class?
     \item Can label-free anomaly detection, calibrated using only normal-traffic samples, achieve usable binary area under the receiver operating characteristic curve (AUC) on UAVIDS-2025 without observing attack labels at any stage?
     \item Do the empirically observed per-manifold attack signatures align with the feature-level predictions in the UAVIDS-2025 source paper, and where they diverge, what does the divergence indicate?
+    \item How do the per-flow and time-windowed variants trade detection AUC, attribution resolution, and computation per decision, including on companion-class hardware?
 \end{enumerate}
 
-The remainder of the paper is organized as follows. Section II positions this work within prior research on UAV intrusion detection, topological data analysis for cybersecurity, and multi-manifold flow decomposition. Section III presents the methodology, Section IV reports the results, and Section V discusses the limitations and outlines the deliverables targeted for the full manuscript.
+The remainder of the paper is organized as follows. Section~\ref{sec:background} positions this work within prior research on UAV intrusion detection, topological data analysis for cybersecurity, and multi-manifold flow decomposition. Section~\ref{sec:method} presents the methodology and Section~\ref{sec:results} reports the results. Section~\ref{sec:discussion} discusses them, Section~\ref{sec:limitations} states the limitations and future work, and Section~\ref{sec:conclusion} concludes.
 
 \section{Background and Related Work}
+\label{sec:background}
 
-This section situates our contribution within three streams of prior work: UAV-specific intrusion detection (Section II.A), persistent homology applied to cybersecurity (Section II.B), and multi-manifold decompositions of network flow data (Section II.C).
+This section situates our contribution within three streams of prior work: UAV-specific intrusion detection (Section~\ref{sec:bg_uav}), persistent homology applied to cybersecurity (Section~\ref{sec:bg_ph}), and multi-manifold decompositions of network flow data (Section~\ref{sec:bg_manifold}).
 
 \subsection{UAV Swarm Intrusion Detection}
+\label{sec:bg_uav}
 
 Network intrusion detection for UAV swarms has been pursued predominantly through supervised machine learning. Zeng et al. \cite{Zeng} introduced UAVIDS-2025, a benchmark of 122,171 simulated UDP flow records spanning four attack classes (Blackhole, Wormhole, Sybil, Flooding) and Normal Traffic, and reported supervised classification accuracies exceeding $96\%$ for Random Forest baselines. Two recent surveys identify structural limitations of this supervised paradigm. Wang et al. \cite{Wang} document that ML-based intrusion detectors evaluated outside their training distribution exhibit an average AUC degradation of $30.45\%$, framing robustness rather than accuracy as the binding constraint for real-world deployment. Kacem and Benjamin \cite{KacemBenjamin}, in a survey of 62 studies on AI methods for UAV cybersecurity, find that robustness is the least-covered security property in the UAV-specific literature and that nearly all reviewed studies report results on a single dataset under stationary-distribution assumptions.
 
 Methodological responses to these limitations have begun to appear. Mughal et al. \cite{Mughal} propose a Graph Neural Network architecture that exploits the spatial structure of UAV swarm communication graphs to generalize across varying network topologies, addressing the topology-variation case of the distribution-shift problem. Our work is methodologically distinct: rather than modeling the communication graph between UAVs, we apply algebraic topology to the geometric structure of per-flow feature vectors, addressing the label-availability case of the same broader problem. Both directions respond to the structural limitations identified by Wang et al. \cite{Wang} and Kacem and Benjamin \cite{KacemBenjamin}.
 
 \subsection{Persistent Homology for Cybersecurity}
+\label{sec:bg_ph}
 
-Persistent homology is a topological data analysis technique that summarizes the multi-scale shape of a point cloud as a barcode \cite{Ghrist}: a collection of intervals each representing the lifetime of a topological feature (connected component, loop, or higher-dimensional void) across a range of geometric scales. Davies \cite{Davies} argues that the global structure of cybersecurity data is particularly well suited to topological analysis because malicious behavior is often characterized by patterns coordinated across many observations rather than localized to any single observation. Bruillard et al. \cite{Bruillard} demonstrated this empirically in the network intrusion setting: by computing Wasserstein distances between persistence diagrams of time-windowed NetFlow data and a normal-traffic baseline, they detected DDoS and port-scan attacks without exposure to attack labels. Subsequent reviews \cite{Davies, Eroglu} confirm anomaly detection and traffic analysis as established applications of persistent homology in cybersecurity contexts.
+Persistent homology is a topological data analysis technique that summarizes the multi-scale shape of a point cloud as a barcode \cite{Ghrist}: a collection of intervals each representing the lifetime of a topological feature (connected component, loop, or higher-dimensional void) across a range of geometric scales. Davies \cite{Davies} argues that the global structure of cybersecurity data is particularly well suited to topological analysis because malicious behavior is often characterized by patterns coordinated across many observations rather than localized to any single observation. Bruillard et al. \cite{Bruillard} demonstrated this empirically in the network intrusion setting: by computing Wasserstein distances between persistence diagrams of time-windowed NetFlow data and a normal-traffic baseline, they detected DDoS and port-scan attacks without exposure to attack labels. A subsequent review \cite{Eroglu} lists anomaly detection and traffic analysis among the established applications of persistent homology in cybersecurity. Bruillard et al. computed one diagram per time window of traffic. Our per-flow detector instead computes a diagram for every flow, and the time-windowed variant of Section~\ref{sec:windowed} returns to their construction for comparison.
 
 \subsection{Multi-Manifold Decomposition of Flow Data}
+\label{sec:bg_manifold}
 
 The decomposition of network flows into functional subsystems is an established practice in network traffic analysis, where features describing addressing, volume, and link performance encode different aspects of network behavior. Zeng et al. \cite{Zeng} explicitly organize the UAVIDS-2025 feature set into three such functional categories (Connection, Traffic Volume, Performance) and predict per-attack signature features within each category. We are not aware of prior work that applies persistent homology to UAV swarm intrusion detection, nor that evaluates topological analysis on a functional decomposition of UAV flow data. Our contribution lies in combining the multi-manifold decomposition with per-manifold persistent homology to produce per-attack manifold attribution, an output that supervised classification on the same features does not produce.
 
 \section{Methodology}
+\label{sec:method}
 
-We apply persistent homology to UAV network flows by decomposing each flow's feature vector into three functional subsystems, computing per-flow Vietoris-Rips persistence diagrams relative to a reference cloud of normal traffic, and measuring the Wasserstein-2 distance to a baseline barcode as the anomaly score. The pipeline is illustrated in Fig.~\ref{fig:pipeline}.
+We apply persistent homology to UAV network flows by decomposing each flow's feature vector into three functional subspaces, computing a Vietoris-Rips persistence diagram for each flow relative to a reference cloud of normal traffic, and scoring the flow by the Wasserstein-2 distance from that diagram to a baseline barcode. Per-subspace scores are normalized on validation Normal Traffic and summed. The pipeline is illustrated in Fig.~\ref{fig:pipeline}. Sections~\ref{sec:dataset}--\ref{sec:scoring} describe this per-flow detector. Section~\ref{sec:windowed} describes a time-windowed variant that scores a window of consecutive flows with one diagram per subspace. Sections~\ref{sec:protocol} and \ref{sec:latency} describe how both are evaluated and timed.
 
 \begin{figure}[h]
 \centering
 \resizebox{\columnwidth}{!}{\input{pipeline_figure}}
-\caption{Multi-manifold persistent homology pipeline. Each UAV network flow is partitioned into three functional subspaces. A Vietoris-Rips persistence diagram is computed for each manifold using a 500-point reference cloud of Normal Traffic. The Wasserstein-2 distance from each diagram to a manifold-specific baseline barcode yields a per-manifold anomaly score, which is then summed for the combined detector.}
+\caption{Multi-manifold persistent homology pipeline. Each UAV network flow is partitioned into three functional subspaces. A Vietoris-Rips persistence diagram is computed for each manifold using a 500-point reference cloud of Normal Traffic. The Wasserstein-2 distance from each diagram to a manifold-specific baseline barcode yields a per-manifold anomaly score. The scores are normalized on validation Normal Traffic and summed for the combined detector.}
 \label{fig:pipeline}
 \end{figure}
 
 \subsection{Dataset}
+\label{sec:dataset}
 
-We evaluate on UAVIDS-2025 \cite{Zeng}, a publicly available benchmark of 122,171 UDP flow records collected from simulated UAV swarm network traffic. Each flow record contains 23 attributes spanning addressing, traffic volume, and link performance metrics. The dataset contains five classes: Normal Traffic (26,172 flows) and four attack classes, namely Blackhole (26,110), Wormhole (26,086), Sybil (24,077), and Flooding (19,726). We use a stratified 70/15/15 train/validation/test split, yielding 85,519 training flows, 18,326 validation flows, and 18,326 test flows.
+We evaluate on UAVIDS-2025 \cite{Zeng}, a publicly available benchmark of 122,171 UDP flow records collected from simulated UAV swarm network traffic. Each record has 22 attributes spanning addressing, traffic volume, and link performance, plus a class label. The dataset contains five classes: Normal Traffic (26,172 flows) and four attack classes, namely Blackhole (26,110), Wormhole (26,086), Sybil (24,077), and Flooding (19,726). We use a stratified 70/15/15 train/validation/test split with a fixed random seed, yielding 85,519 training flows, 18,326 validation flows, and \NTestFlows{} test flows. The test split contains \NTestNormal{} Normal Traffic flows and \NTestAttack{} attack flows. The validation split contains \NValNormal{} Normal Traffic flows, which are the only validation flows the detector uses.
+
+The dataset has no timestamps. FlowID is a sequential record index, and we treat FlowID order as a proxy for temporal order wherever order matters (Section~\ref{sec:windowed}). In that order, Normal Traffic records do not form a contiguous block: they are interleaved with Blackhole records in short runs. Sybil, Flooding, and Wormhole records form long contiguous blocks.
 
 \subsection{Three-Manifold Functional Decomposition}
+\label{sec:decomposition}
 
-We partition the 21 retained flow features (dropping FlowID, an index without semantic content, and Protocol, which is constant across all flows) into three pairwise-disjoint subspaces. This partition follows the functional categorization established by Zeng et al. \cite{Zeng} in the UAVIDS-2025 source paper, where the dataset's 23 features are organized into three categories (Connection, Traffic Volume, and Performance) based on the functional role each feature plays in characterizing network behavior. We retain this categorization directly to preserve consistency with the dataset's design intent. The three manifolds, named C2, Network, and Physical for brevity, are as follows:
+We drop FlowID, an index without semantic content, and Protocol, which is constant across all flows. The remaining 20 attributes are partitioned into three pairwise-disjoint subspaces. This partition follows the functional categorization established by Zeng et al. \cite{Zeng} in the UAVIDS-2025 source paper, where the dataset's attributes are organized into three categories (Connection, Traffic Volume, and Performance) based on the functional role each plays in characterizing network behavior. We retain this categorization directly to preserve consistency with the dataset's design intent. We call the three subspaces manifolds\footnote{We use ``manifold'' informally for a feature subspace and the point clouds within it. We do not assume or estimate a manifold structure.} and name them C2, Network, and Physical for brevity:
 
 \begin{itemize}
-    \item \textbf{C2 (Connection):} 5 features after dropping FlowID and Protocol. 7 features after preprocessing, comprising last-octet integer encoding of SrcAddr and DstAddr, one-hot indicators for the two observed ports (9 and 654) on each of SrcPort and DstPort, and FlowDuration.
+    \item \textbf{C2 (Connection):} 5 attributes (SrcAddr, SrcPort, DstAddr, DstPort, and FlowDuration), encoded as 7 features: the last octet of SrcAddr and of DstAddr as an integer, one-hot indicators for the two observed ports (9 and 654) on each of SrcPort and DstPort, and FlowDuration.
     \item \textbf{Network (Traffic Volume):} 10 features, comprising TxPackets, RxPackets, LostPackets, TxBytes, RxBytes, TxPacketRate, RxPacketRate, TxByteRate, RxByteRate, and MeanPacketSize.
     \item \textbf{Physical (Performance):} 5 features, comprising MeanDelay, MeanJitter, Throughput, PacketDropRate, and AverageHopCount.
 \end{itemize}
+
+The encoded representation therefore has 22 features: 7 in C2, 10 in Network, and 5 in Physical.
 
 All features are standardized to a zero mean and unit variance using statistics computed on the training split only. Let $x_{i,j}$ denote the raw value of feature $j$ in flow $i$, and let $\mathcal{T}$ denote the set of training-split flow indices. For each feature $j$, we compute the training-split mean and standard deviation,
 
@@ -118,15 +134,19 @@ z_{i,j} = \frac{x_{i,j} - \mu_j}{\sigma_j}
 \label{eq:zscore}
 \end{equation}
 
-to every flow $i$ across the training, validation, and test splits, using the same $\mu_j$ and $\sigma_j$ from Eq.~\eqref{eq:scaling_stats}. The values $\mu_j$ and $\sigma_j$ are never recomputed on validation or test data, which would leak information about those splits into the preprocessing. Standardization is necessary because the raw features span several orders of magnitude (packet counts in the thousands, packet drop rates in the hundredths) and Euclidean distances would otherwise be dominated by the highest-magnitude features. The 25th-percentile pairwise-distance filtration cap reported in the next subsection is therefore in standardized units.
+to every flow $i$ across the training, validation, and test splits, using the same $\mu_j$ and $\sigma_j$ from Eq.~\eqref{eq:scaling_stats}. The values $\mu_j$ and $\sigma_j$ are never recomputed on validation or test data, which would leak information about those splits into the preprocessing. Standardization is necessary because the raw features span several orders of magnitude (packet counts in the thousands, packet drop rates in the hundredths) and Euclidean distances would otherwise be dominated by the highest-magnitude features. The filtration cap in Section~\ref{sec:filtration} is therefore in standardized units.
 
 Our methodological contribution is not the decomposition itself but the application of persistent homology independently within each subspace. Single-manifold analyses compute topology over all features jointly and produce a single anomaly signal per flow. Our hypothesis is that different attack classes distort the topology of different functional subspaces, and that per-manifold attribution provides interpretive information that single-manifold analysis cannot.
 
 \subsection{Reference Cloud Construction}
+\label{sec:reference}
 
-For each manifold, we construct a 500-point reference cloud representing normal UAV traffic. We apply k-medoids clustering \cite{Kaufman} to the Normal Traffic flows in the training split and select the 500 medoid flows as the reference cloud. K-medoids is preferred over k-means because medoids are actual observed flows rather than synthetic averages, and because using the same 500 row positions across all three manifolds preserves the correspondence between reference points across subspaces. In a deployment scenario, this reference cloud corresponds to a controlled training-flight phase during which only benign operational regimes are exercised. The design of such a training-flight protocol, including controlled environment selection, planned flight scenarios, and any simulated adversarial activity, is outside the scope of this work and is left to future investigation.
+We construct a 500-point reference cloud representing normal UAV traffic. We apply k-medoids clustering \cite{Kaufman} to the Normal Traffic flows in the training split and select the 500 medoid flows. K-medoids is preferred over k-means because medoids are actual observed flows rather than synthetic averages. The clustering is run in the C2 subspace only, and the same 500 flows form the reference cloud in all three manifolds. This keeps a one-to-one correspondence between reference points across subspaces, but it does not guarantee that the reference cloud is equally representative of normal behavior in the Network and Physical subspaces. One reference cloud is used for every experiment in this paper.
+
+By label-free we mean that no flow carrying an attack label is used at any stage. Normal Traffic labels are used twice: to select the reference cloud from the training split, and to select the validation flows on which scores are normalized and the decision threshold is set (Section~\ref{sec:scoring}). In a deployment scenario, these correspond to a controlled training-flight phase during which only benign operational regimes are exercised. The design of such a training-flight protocol, including controlled environment selection, planned flight scenarios, and any simulated adversarial activity, is outside the scope of this work and is left to future investigation.
 
 \subsection{Per-Flow Vietoris-Rips Filtration}
+\label{sec:filtration}
 
 For each query flow $q$ and each manifold $m$, we construct a Vietoris-Rips simplicial complex on the union $P_m = \{q\} \cup R_m$, where $R_m$ is the $500$-point reference cloud for manifold $m$. The query flow is dropped into the reference cloud, and the topology of the combined $501$-point set is compared against the topology of the reference cloud alone. If the query is normal, the topology is essentially unchanged; if the query is anomalous, the query point lands in an unusual location and distorts the topology.
 
@@ -139,15 +159,18 @@ In principle the filtration sweeps from $0$ to $\infty$, but computation at larg
 \label{eq:filtration_cap}
 \end{equation}
 
-where $Q_{0.25}$ is the $25$th percentile of the distance distribution. This data-adaptive cap normalizes for the differing intrinsic scales of the three subspaces and yields $\epsilon_{\max} = 0.494$ for C2, $0.145$ for Network, and $0.333$ for Physical (in standardized units, following Eq.~\eqref{eq:zscore}). The 25th-percentile choice is consistent with the data-adaptive scale-selection approach in prior topological anomaly detection work \cite{Bruillard} and balances coverage of medium-scale topological features against computational cost.
+where $Q_{0.25}$ is the $25$th percentile of the distance distribution. This data-adaptive cap normalizes for the differing intrinsic scales of the three subspaces and yields $\epsilon_{\max} = \EpsMaxConn{}$ for C2, $\EpsMaxNet{}$ for Network, and $\EpsMaxPhys{}$ for Physical (in standardized units, following Eq.~\eqref{eq:zscore}). The 25th percentile was chosen for tractability: with a cap at the 95th percentile, the complexes were too large to hold in memory. A data-adaptive scale is consistent with prior topological anomaly detection work \cite{Bruillard}.
 
 The Vietoris-Rips complex on $n$ points can contain up to $\binom{n}{k+1}$ simplices of dimension $k$, which is intractable to enumerate for $n = 501$ and large $k$. We mitigate this in two ways. First, we cap the simplex tree \cite{BoissonnatMaria} at a maximum dimension $k_{\max}$, retaining only simplices of dimension at most $k_{\max}$ and consequently computing homology only in dimensions $H_0, H_1, \ldots, H_{k_{\max}-1}$. Second, for the higher-dimensional manifolds where the Rips complex grows rapidly, we use a sparse approximation.
 
-For the Physical manifold (ambient dimension $5$), the exact Vietoris-Rips complex remains computationally tractable within our per-flow runtime budget. We use exact Rips with $k_{\max} = 2$, yielding barcodes in dimensions $H_0$ (connected components) and $H_1$ (loops). For the C2 (ambient dimension $7$) and Network (ambient dimension $10$) manifolds, exact construction is too expensive at scale. We use sparse Vietoris-Rips \cite{Cavanna} with sparsification parameter $\varepsilon_s = 0.5$ and $k_{\max} = 3$, yielding barcodes in $H_0$, $H_1$, and $H_2$ (voids). The sparsification parameter $\varepsilon_s$ governs the approximation quality: sparse Rips guarantees that the bottleneck distance between the sparse and exact barcodes is bounded as a function of $\varepsilon_s$, with smaller values yielding tighter approximations at higher computational cost. The value $\varepsilon_s = 0.5$ is a moderate setting consistent with similar applications in topological anomaly detection. All barcodes are computed using the GUDHI library \cite{Maria}.
+For the Physical manifold (ambient dimension $5$), the exact Vietoris-Rips complex remains computationally tractable. We use exact Rips with $k_{\max} = 2$, yielding barcodes in dimensions $H_0$ (connected components) and $H_1$ (loops). For the C2 (ambient dimension $7$) and Network (ambient dimension $10$) manifolds, exact construction is too expensive at scale. We use sparse Vietoris-Rips \cite{Cavanna} with sparsification parameter $\varepsilon_s = 0.5$ and $k_{\max} = 3$, yielding barcodes in $H_0$, $H_1$, and $H_2$ (voids). The sparsification parameter $\varepsilon_s$ governs the approximation quality: sparse Rips guarantees that the bottleneck distance between the sparse and exact barcodes is bounded as a function of $\varepsilon_s$, with smaller values yielding tighter approximations at higher computational cost. The value $\varepsilon_s = 0.5$ was chosen for tractability. All barcodes are computed using the GUDHI library \cite{Maria}, version 3.11.
+
+The sparse construction is not deterministic in this library version: two calls on the same points can return slightly different barcodes. C2 and Network barcodes are therefore reproducible statistically but not bit for bit, while Physical barcodes are exactly reproducible. Section~\ref{sec:protocol} states how each evaluation controls for this.
 
 \subsection{Anomaly Scoring}
+\label{sec:scoring}
 
-The baseline barcode for each manifold is computed once from the reference cloud alone. For manifold $m$, let $B_m^{\text{ref}}$ denote the barcode obtained by applying the Vietoris-Rips construction of Section III.D to $R_m$ (without any query flow). For a given query flow $q$, let $B_{m,q}$ denote the barcode obtained from $P_m = \{q\} \cup R_m$. The anomaly score for flow $q$ on manifold $m$ is the Wasserstein-2 distance between these two barcodes, summed across homology dimensions:
+The baseline barcode for each manifold is computed from the reference cloud alone. For manifold $m$, let $B_m^{\text{ref}}$ denote the barcode obtained by applying the Vietoris-Rips construction of Section~\ref{sec:filtration} to $R_m$ (without any query flow). For a given query flow $q$, let $B_{m,q}$ denote the barcode obtained from $P_m = \{q\} \cup R_m$. The per-manifold score for flow $q$ is the Wasserstein-2 distance between these two barcodes, summed across homology dimensions:
 
 \begin{equation}
 s_m(q) = \sum_{k=0}^{k_{\max,m}-1} W_2\!\left( B_{m,q}^{(k)},\, B_m^{\text{ref},(k)} \right),
@@ -156,80 +179,88 @@ s_m(q) = \sum_{k=0}^{k_{\max,m}-1} W_2\!\left( B_{m,q}^{(k)},\, B_m^{\text{ref},
 
 where $B^{(k)}$ denotes the restriction of barcode $B$ to homology dimension $k$, and $k_{\max,m} = 3$ for C2 and Network and $k_{\max,m} = 2$ for Physical.
 
-The Wasserstein-2 distance between two barcodes views each barcode as a set of points $(b, d)$ in $\mathbb{R}^2$ and computes the minimum-cost matching of points in one barcode to points in the other, with unmatched points on either side matched to the diagonal $\{(x, x) : x \in \mathbb{R}\}$. The cost of matching two points is the squared $L^\infty$ distance between them; the Wasserstein-2 distance is the square root of the minimum total cost over all valid matchings. We use the Wasserstein-2 form rather than Wasserstein-1 because squared cost disproportionately penalizes large displacements, which is appropriate when anomalies produce a small number of substantially displaced topological features rather than many small distributed perturbations. Wasserstein distances are computed using the Hera backend \cite{Kerber} via GUDHI \cite{Maria}.
-
-To combine evidence across manifolds, the per-manifold anomaly scores are summed without weighting:
+The Wasserstein-2 distance between two barcodes views each barcode as a multiset of points $(b, d)$ in $\mathbb{R}^2$ and computes the minimum-cost matching of points in one barcode to points in the other, with unmatched points on either side matched to the diagonal $\Delta = \{(x, x) : x \in \mathbb{R}\}$. With $\gamma$ ranging over such matchings,
 
 \begin{equation}
-s(q) = \sum_{m \in \{ \text{C2, Network, Physical} \}} s_m(q).
+W_2(B, B') = \left( \inf_{\gamma} \sum_{x \in B \cup \Delta} \| x - \gamma(x) \|_2^2 \right)^{1/2},
+\label{eq:wasserstein}
+\end{equation}
+
+so the cost of matching two points is their squared Euclidean distance. We use the Wasserstein-2 form rather than Wasserstein-1 because squared cost disproportionately penalizes large displacements, which is appropriate when anomalies produce a small number of substantially displaced topological features rather than many small distributed perturbations. A bar that is still alive at the filtration cap has no finite death value; we assign it the death value $\epsilon_{\max,m}$ before matching. Wasserstein distances are computed using the Hera backend \cite{Kerber} via GUDHI \cite{Maria}. Hera returns the distance to within a relative error $\delta$ that the caller chooses; the values we use are given in Section~\ref{sec:protocol}.
+
+The three manifolds produce distances on different scales: raw C2 distances are several times larger than Network or Physical distances, so an unweighted sum would be dominated by C2. We therefore normalize each per-manifold score using Normal Traffic from the validation split. Let $\mathcal{V}_{\text{normal}}$ denote the set of Normal Traffic flows in the validation split, and let $\bar{s}_m$ and $\varsigma_m$ be the mean and standard deviation of $s_m(q)$ over $q \in \mathcal{V}_{\text{normal}}$. The normalized score is
+
+\begin{equation}
+\hat{s}_m(q) = \frac{s_m(q) - \bar{s}_m}{\varsigma_m},
+\label{eq:znorm}
+\end{equation}
+
+and the combined anomaly score over a set of manifolds $\mathcal{M}$ is the sum
+
+\begin{equation}
+s(q) = \sum_{m \in \mathcal{M}} \hat{s}_m(q).
 \label{eq:combined_score}
 \end{equation}
 
-We acknowledge that the three manifolds produce distances on different scales, with raw C2 distances roughly five times larger in magnitude than Network or Physical distances. The full manuscript will report results under per-manifold Z-score normalization computed on held-out validation Normal Traffic. In this extended abstract we report the unweighted-sum results to maintain a strict separation between calibration data and evaluation data.
+Unless stated otherwise, $\mathcal{M}$ contains all three manifolds. We also report every smaller subset, since a deployment may lack visibility into one subsystem. The validation statistics and the test scores they normalize are always computed against the same baseline barcodes.
 
-Threshold calibration for binary detection uses only Normal Traffic flows from the validation split. Let $\mathcal{V}_{\text{normal}}$ denote the set of Normal Traffic flow indices in the validation split. The decision threshold $\tau$ is set at the 95th percentile of the validation Normal Traffic anomaly score distribution:
+Threshold calibration for binary detection also uses only $\mathcal{V}_{\text{normal}}$. The decision threshold $\tau$ is set at the 95th percentile of the validation Normal Traffic anomaly score distribution:
 
 \begin{equation}
 \tau = Q_{0.95}\!\left( \{ s(q) : q \in \mathcal{V}_{\text{normal}} \} \right).
 \label{eq:threshold}
 \end{equation}
 
-A flow $q$ is flagged as anomalous if $s(q) > \tau$. The detector therefore never observes attack labels at any stage, satisfying our label-free constraint.
+A flow $q$ is flagged as anomalous if $s(q) > \tau$. Neither the normalization nor the threshold uses an attack label, which satisfies the label-free constraint of Section~\ref{sec:reference}.
 
-\subsection{Computational Approximation}
+\subsection{Time-Windowed Variant}
+\label{sec:windowed}
 
-The exact computation of Wasserstein-2 distances between persistence diagrams scales poorly with diagram size. For tractability, we report results from a confirmation probe configuration: 200 randomly sampled flows per class from the test split, with Wasserstein distances computed using Hera's approximate mode at relative error $\delta = 0.2$ and per-diagram truncation to the top $K = 50$ most persistent features. This configuration completes per seed in approximately 60 seconds on a 2021-era laptop (Apple M1 Pro, 8 cores). We verified that doubling the diagram resolution from a prior $K = 20$, $\delta = 0.5$ configuration produced consistent attack-attribution rankings, confirming that results are not artifacts of aggressive approximation. The full manuscript will report exact Wasserstein computation on the complete test set.
+The per-flow detector builds three Vietoris-Rips complexes on 501 points for every flow. The time-windowed variant instead scores a window of $W$ consecutive flows at once, following the windowed construction of Bruillard et al. \cite{Bruillard}. The test split is taken in FlowID order and cut into non-overlapping windows of $W$ flows, discarding a final partial window. We evaluate $W \in \{25, 50, 100, 200\}$, which gives \NWinTwentyFive{}, \NWinFifty{}, \NWinHundred{}, and \NWinTwoHundred{} test windows. Because the test split is a 15\% sample of the dataset, consecutive test flows are close in FlowID order but are not adjacent records.
 
-We evaluate across three random seeds (42, 7, 123) and report mean and standard deviation of all AUC metrics. The seed determines random sampling of the 200 per-class probe flows, k-medoids initialization, and tiebreaking inside the Wasserstein matching.
+For each window and each manifold, the $W$ standardized feature vectors of the window are themselves the point cloud. No reference cloud is added. We compute one Vietoris-Rips barcode per window and manifold with the same filtration caps $\epsilon_{\max,m}$ and the same homology dimensions as the per-flow detector. Point clouds of at most 200 points make the exact construction affordable for C2 and Physical, so only Network uses the sparse approximation.
+
+The baseline is built from Normal Traffic in the validation split. Those flows are cut into windows of $W$ in the same way, a barcode is computed for each window, and the baseline barcode for manifold $m$ is the medoid of these barcodes: the one with the smallest total Wasserstein-2 distance to the others. A window's per-manifold score is the Wasserstein-2 distance from its barcode to this baseline, summed over homology dimensions as in Eq.~\eqref{eq:anomaly_score}, using complete barcodes and Hera relative error $\delta = 0.01$. Scores are normalized by the mean and standard deviation of the validation windows' scores and summed across manifolds, as in Eqs.~\eqref{eq:znorm} and \eqref{eq:combined_score}. The windowed variant is label-free in the same sense as the per-flow detector.
+
+For evaluation, a window is labeled with the most common class among its flows, with ties resolved in favor of an attack class. Window-level results are therefore not directly comparable to flow-level results: the unit of decision, the label, and the class balance all differ.
+
+Two controls accompany each window size. First, the ordered evaluation is repeated ten times. The repeats contain identical windows, and they differ only through the sparse construction on the Network manifold. Second, a shuffle control repeats the evaluation ten times on windows drawn from a random permutation of the test flows, which destroys FlowID order while keeping the same flows. The difference between the ordered and shuffled results measures how much the windowed detector relies on consecutive flows resembling one another.
+
+\subsection{Evaluation Protocol}
+\label{sec:protocol}
+
+Detection is measured by the area under the receiver operating characteristic curve (AUC) for Normal Traffic versus any attack, using the combined score of Eq.~\eqref{eq:combined_score}. We evaluate the per-flow detector in two configurations.
+
+\textit{Full test split.} All \NTestFlows{} test flows and all \NValNormal{} validation Normal Traffic flows are scored using complete barcodes and Hera relative error $\delta = 0.01$. The baseline barcodes are computed once and reused for every flow, so the validation statistics and the test scores share one realization of the sparse construction. No Wasserstein computation failed or required a looser tolerance. We describe this configuration as high-precision rather than exact. With $\delta = 0$, every one of 13 sampled flows exceeded a 120-second limit on at least one homology dimension, which projects to about 30 days of computation on our workstation for the full split. Results from this configuration are our primary per-flow results.
+
+\textit{Ten-seed probe.} To measure sensitivity to which flows are evaluated, and to pair detection results with the cost of a cheaper configuration, we also use a sampled probe. For each of ten seeds we draw 200 test flows per class, keep the 50 most persistent bars per homology dimension in both the flow and the baseline barcodes, and compute Wasserstein distances at $\delta = 0.2$. All validation Normal Traffic flows are scored in the same run to obtain the normalization statistics. The seed controls only which test flows are drawn. The reference cloud is fixed, and Hera has no random component. The remaining run-to-run variation comes from the sparse construction of the C2 and Network baseline barcodes. Results are reported as the mean and standard deviation across seeds. The probe and the full test split estimate different quantities, and we do not treat one as a prediction of the other.
+
+\textit{Confidence intervals.} We report 95\% percentile bootstrap intervals \cite{EfronTibshirani} from 2,000 resamples, stratified by class. For the probe, flows are resampled within each seed. For the windowed variant, windows are resampled once per replicate and the same draw is applied to all ten repeats, because the repeats contain the same windows. These intervals treat flows, or windows, as independent. They are not independent: consecutive flows of the same class have correlated scores, as do adjacent windows. We therefore also report a circular block bootstrap \cite{PolitisRomano} with 1,000 resamples, which resamples blocks of consecutive same-class units in FlowID order. For per-flow results the block length is 250 flows, the lag by which the within-class rank autocorrelation of the score has decayed to near zero. For windowed results the block length is 10 windows, the longest we evaluated. Block intervals capture dependence within the contiguous runs present in the test split. Several classes have only a few such runs, so we treat the block intervals as indicative.
+
+\subsection{Latency Measurement}
+\label{sec:latency}
+
+We time the full inference path for one decision, in a single process, on two machines. For a per-flow decision the timed path is the standardization of the flow's features, the construction of the three Vietoris-Rips complexes and their barcodes, and the Wasserstein distances to the baseline barcodes. It is timed in both configurations of Section~\ref{sec:protocol}: the probe configuration (50 bars, $\delta = 0.2$) and the full-test configuration (complete barcodes, $\delta = 0.01$). For a windowed decision the timed path is the construction of the window's three barcodes and their Wasserstein distances to the baseline. Window flows are read already standardized, and the one-time construction of the windowed baseline is reported separately. Each measurement uses 30 randomly chosen test flows, or 30 randomly chosen test windows per window size, and the same flows and windows are used on both machines.
+
+The first machine is a 2021 laptop with an Apple M1 Pro processor, on which our Python build is an x86-64 binary running under Rosetta~2 translation. The second is a Raspberry Pi 5 with 4 GB of memory, an active cooler, and a mains power supply, running the same code natively. On each machine the baseline barcodes are those computed on that machine.
 
 \section{Results}
+\label{sec:results}
 
-We report results from the confirmation probe configuration described in Section III.F: 200 flows per class drawn from the test split, with Wasserstein-2 distances computed under sparse approximation, averaged across three random seeds (42, 7, 123). Section IV.A establishes the supervised baseline context. Section IV.B reports per-attack manifold attribution. Section IV.C reports label-free binary anomaly detection performance.
+Section~\ref{sec:supervised} places the method next to supervised classification. Sections~\ref{sec:detection} and \ref{sec:attribution} report per-flow detection and attribution on the full test split. Section~\ref{sec:windowedresults} reports the time-windowed variant, and Section~\ref{sec:cost} reports the cost of both. AUC values in the text are rounded to two decimals, and all intervals are 95\% intervals.
 
 \subsection{Supervised Classifier Context}
+\label{sec:supervised}
 
-A Random Forest classifier trained on the raw 21-feature flow vectors achieves $96.3\%$ test-set classification accuracy on UAVIDS-2025, consistent with the supervised baseline reported by Zeng et al. \cite{Zeng}. We further evaluated whether topological features extracted from per-flow persistence diagrams improve on this baseline by concatenating per-manifold persistence-image vectors with the raw features and retraining Random Forest, Logistic Regression, and Support Vector Machine classifiers. None of the resulting models improved on the raw-feature baseline. We therefore do not claim that persistent homology augments supervised classification on UAVIDS-2025, and the remainder of this section evaluates a different question: what does topology reveal that supervised classification on raw features does not?
+A Random Forest classifier trained on the 22 encoded flow features achieves \SupRawAccPct{}\% test-set classification accuracy on UAVIDS-2025, consistent with the supervised baseline reported by Zeng et al. \cite{Zeng}. We further evaluated whether topological features extracted from per-flow persistence diagrams improve on this baseline by concatenating per-manifold persistence-image vectors with the raw features and retraining Random Forest, Logistic Regression, and Support Vector Machine classifiers. None of the resulting models improved on its raw-feature counterpart; the combined Random Forest reaches \SupCombinedAccPct{}\%. We therefore do not claim that persistent homology augments supervised classification on UAVIDS-2025. The remainder of this section evaluates a different question: what can topology provide when no attack labels are available?
 
-\subsection{Per-Attack Manifold Attribution}
+\subsection{Label-Free Detection, Per-Flow}
+\label{sec:detection}
 
-We evaluate per-attack manifold attribution using one-versus-rest AUC. For each attack class $c$ and each manifold $m$, we treat class $c$ as the positive class and all other classes (Normal, plus the three remaining attack classes) as the negative class, and compute the AUC using the per-manifold anomaly score $s_m(q)$ from Eq.~\eqref{eq:anomaly_score} as the ranking signal. The AUC measures the probability that a randomly chosen flow of class $c$ receives a higher anomaly score than a randomly chosen flow of any other class; values near $1.0$ indicate that manifold $m$ effectively isolates attack class $c$ from the rest of the data, while values near $0.5$ indicate no separation. We compute the AUC using \texttt{sklearn.metrics.roc\_auc\_score}.
+On the full test split of \NTestFlows{} flows (\NTestNormal{} Normal Traffic and \NTestAttack{} attack flows), the detector that sums the normalized scores of all three manifolds achieves an AUC of \AucFullAllThree{}. Figure~\ref{fig:binary_auc} shows all seven manifold subsets. Every single manifold carries signal on its own (C2 \AucFullConn{}, Network \AucFullNet{}, Physical \AucFullPhys{}), every pair improves on its members, and the three together are best. If the C2 fields are unavailable, for example because addressing is encrypted or randomized, the Network and Physical manifolds alone reach \AucFullNetPhys{}.
 
-To assess reproducibility, we repeat the full evaluation for three independently chosen random seeds (42, 7, 123), each of which determines the random sampling of 200 flows per class for the probe, the k-medoids reference cloud initialization, and tiebreaking inside the Wasserstein matching. Table~\ref{tab:per_attack_auc} reports the resulting AUC values as the per-seed arithmetic mean and standard deviation:
-
-\begin{equation}
-\overline{\text{AUC}}_{c, m} = \frac{1}{3} \sum_{i \in \{42, 7, 123\}} \text{AUC}_{c, m}^{(i)},
-\label{eq:auc_mean}
-\end{equation}
-
-where $\text{AUC}_{c, m}^{(i)}$ is the one-versus-rest AUC for attack class $c$ on manifold $m$ at seed $i$. Each attack class produces its strongest signal on a specific manifold, and this attribution is reproducible across all three seeds.
-
-\begin{table}[h]
-\centering
-\caption{Per-attack one-versus-rest AUC on each manifold, mean $\pm$ standard deviation across three seeds. Dominant manifold for each attack is shown in bold.}
-\label{tab:per_attack_auc}
-\begin{tabular}{lccc}
-\hline
-Attack class & C2 & Network & Physical \\
-\hline
-Sybil & $0.65 \pm 0.01$ & $\mathbf{0.87 \pm 0.00}$ & $0.20 \pm 0.01$ \\
-Flooding & $0.60 \pm 0.03$ & $\mathbf{0.79 \pm 0.01}$ & $0.38 \pm 0.01$ \\
-Blackhole & $0.46 \pm 0.02$ & $0.33 \pm 0.02$ & $\mathbf{0.79 \pm 0.02}$ \\
-Wormhole & $0.54 \pm 0.03$ & $0.28 \pm 0.02$ & $\mathbf{0.74 \pm 0.01}$ \\
-\hline
-\end{tabular}
-\end{table}
-
-Two volumetric attacks (Sybil, Flooding) manifest most strongly on the Network manifold, with mean AUCs of $0.87$ and $0.79$ respectively. Two routing-manipulation attacks (Blackhole, Wormhole) manifest most strongly on the Physical manifold, with mean AUCs of $0.79$ and $0.74$. Standard deviations at the dominant manifold are at most $0.02$ across all four attacks, indicating the attribution is not an artifact of any individual seed.
-
-Three of these four attributions are consistent with the feature-level signature predictions in Zeng et al. \cite{Zeng}. Zeng et al. predict that Blackhole attacks produce elevated PacketDropRate and reduced Throughput (both Physical-manifold features), that Wormhole attacks produce reduced AverageHopCount and inconsistent MeanDelay (both Physical-manifold features), and that Flooding attacks produce anomalous transmission rates and volume metrics (Network-manifold features). Our empirical attributions agree on these three.
-
-Sybil is the single divergence. Zeng et al. predict that Sybil attacks manifest through unusual patterns in source addressing (SrcAddr, SrcPort), all of which are C2-manifold features. Our topology finds Sybil's strongest signature on the Network manifold (AUC $0.87 \pm 0.00$) rather than C2 (AUC $0.65 \pm 0.01$). One plausible interpretation is that a Sybil attacker forging multiple identities must also generate traffic from each forged identity, and the volumetric pattern of that traffic (many low-volume flows from disparate sources) is more topologically structured than the address-space distribution of the identities themselves, which in the simulated dataset are essentially uniformly distributed. We propose this hypothesis tentatively; distinguishing it from alternative explanations (e.g., a peculiarity of the UAVIDS-2025 simulation) is left to future investigation.
-
-\subsection{Label-Free Binary Detection}
-
-For binary normal-versus-attack detection using the threshold construction in Eq.~\eqref{eq:threshold}, the best-performing manifold subset is Network+Physical, which achieves binary AUC of $0.86 \pm 0.00$ across the three seeds (Fig.~\ref{fig:binary_auc}). Combining all three manifolds yields statistically equivalent performance ($0.86 \pm 0.03$) with substantially larger variance, indicating that the C2 manifold contributes additional noise more than additional signal at the combined-detector level. Single-manifold detection is uniformly weaker: Network alone reaches $0.76 \pm 0.02$, C2 alone $0.75 \pm 0.03$, and Physical alone $0.61 \pm 0.02$.
-
-\begin{figure}[h]
+\CatchFileDef{\subsetbars}{\rebuild/paper_snippets/exact_binary_auc_pgfplots.tex}{}
+\begin{figure}[t]
 \centering
 \begin{tikzpicture}
 \begin{axis}[
@@ -238,7 +269,7 @@ For binary normal-versus-attack detection using the threshold construction in Eq
     ybar,
     bar width=18pt,
     enlarge x limits=0.12,
-    ymin=0.5, ymax=1.10,
+    ymin=0.5, ymax=1.0,
     ylabel={Area under ROC curve},
     ylabel style={font=\small},
     symbolic x coords={C2, Network, Physical, C2+N, C2+P, N+P, All three},
@@ -248,76 +279,203 @@ For binary normal-versus-attack detection using the threshold construction in Eq
     ytick={0.5,0.6,0.7,0.8,0.9,1.0},
     ymajorgrids=true,
     grid style={dashed, gray!30},
+    cycle list={{fill=gray!40, draw=black}},
     error bars/y dir=both,
     error bars/y explicit,
     error bars/error bar style={line width=0.7pt, black},
     error bars/error mark options={rotate=90, mark size=3pt, line width=0.7pt},
 ]
-
-\addplot+[
-    fill=gray!40,
-    draw=black,
-    error bars/.cd, y dir=both, y explicit,
-] coordinates {
-    (C2, 0.749) +- (0, 0.027)
-    (Network, 0.761) +- (0, 0.016)
-    (Physical, 0.611) +- (0, 0.015)
-    (C2+N, 0.830) +- (0, 0.021)
-    (C2+P, 0.754) +- (0, 0.034)
-    (N+P, 0.859) +- (0, 0.004)
-    (All three, 0.858) +- (0, 0.028)
-};
-
-% Manual value labels placed above upper whiskers
-\node[font=\small, anchor=south, fill=white, inner sep=1pt] at (axis cs:C2,0.792) {0.75};
-\node[font=\small, anchor=south, fill=white, inner sep=1pt] at (axis cs:Network,0.795) {0.76};
-\node[font=\small, anchor=south, fill=white, inner sep=1pt] at (axis cs:Physical,0.644) {0.61};
-\node[font=\small, anchor=south, fill=white, inner sep=1pt] at (axis cs:C2+N,0.869) {0.83};
-\node[font=\small, anchor=south, fill=white, inner sep=1pt] at (axis cs:C2+P,0.806) {0.75};
-\node[font=\small, anchor=south, fill=white, inner sep=1pt] at (axis cs:N+P,0.881) {0.86};
-\node[font=\small, anchor=south, fill=white, inner sep=1pt] at (axis cs:All three,0.904) {0.86};
-
+\expandafter\addplot\subsetbars
 \end{axis}
 \end{tikzpicture}
-\caption{Binary normal-versus-attack area under the ROC curve across the seven manifold subsets evaluated. Bar heights are the mean across three seeds (42, 7, 123); error bars show one standard deviation. Network+Physical (N+P) achieves the highest mean with the lowest variance; including C2 in the combined detector matches the mean but inflates the variance.}
+\caption{Normal-versus-attack AUC of the per-flow detector on the full test split, for the seven manifold subsets (normalized sum). Error bars are bootstrap intervals that treat flows as independent and are therefore too narrow; the block-bootstrap interval for the all-three detector is given in the text.}
 \label{fig:binary_auc}
 \end{figure}
 
-We highlight that this detection performance is achieved without any exposure to attack labels at any stage. The reference cloud is sampled from Normal Traffic in the training split; the decision threshold is calibrated on Normal Traffic in the validation split; only the final AUC computation uses ground-truth labels on the test split for evaluation. The threshold percentile of $0.95$ on validation Normal Traffic yields a false-positive rate near $0.05$ on Normal Traffic in the test split, confirming that the threshold calibration transfers cleanly across splits.
+\textit{Uncertainty.} The bootstrap interval that treats flows as independent is [\AucFullAllThreeIidLo{}, \AucFullAllThreeIidHi{}] for the all-three detector. Flows are not independent: within a class, the scores of consecutive flows have a lag-one rank autocorrelation of \FlowLagOne{}. The circular block bootstrap with blocks of 250 flows gives [\AucFullAllThreeBlockLo{}, \AucFullAllThreeBlockHi{}], and this is the interval we quote. As noted in Section~\ref{sec:protocol}, some classes form only a few contiguous runs in the test split, so this interval is indicative.
 
-The headline numbers position the method as a complement to supervised classification rather than a replacement. Supervised Random Forest, given a labeled training set covering all four attack classes, achieves higher classification accuracy than our detector achieves AUC. Our detector, given no attack labels at all, achieves binary detection AUC of $0.86$ and per-attack attribution AUCs of $0.74$ to $0.87$, providing functional-subsystem-level interpretation that supervised classification does not produce.
+\textit{Effect of normalization.} Summing raw Wasserstein distances instead of normalized scores gives an all-three AUC of \AucFullAllThreeRaw{}. The improvement from normalization is small on this split, but the raw sum lets the manifold with the largest distances dominate, and the normalized sum is the score we report throughout.
 
-\section{Limitations and Future Work} %Manuscript Extension}
+\textit{Sampling stability.} In the ten-seed probe, the all-three detector reaches \AucProbeAllThree{} $\pm$ \AucProbeAllThreeStd{} (mean and standard deviation across seeds) and the Network and Physical pair reaches \AucProbeNetPhys{} $\pm$ \AucProbeNetPhysStd{}. The all-three detector is again the best subset, followed by the Network and Physical pair. The probe is a different estimand: it samples classes equally, keeps 50 bars per diagram, and uses a looser Wasserstein tolerance. One consequence of the truncation is specific to the Physical manifold. With only 50 bars retained, many probe flows receive a Physical score of exactly zero, which does not occur with complete barcodes. Physical-manifold results from the probe therefore understate that manifold.
 
-\subsection{Limitations}
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.55\textwidth]{fig_roc}
+\caption{ROC curves of the per-flow detector on the full test split for the all-three detector, the Network and Physical pair, and each single manifold. The circle marks the operating point obtained from the validation Normal Traffic threshold of Eq.~\eqref{eq:threshold}.}
+\label{fig:roc}
+\end{figure}
 
-\textit{Probe approximation.} Results in this extended abstract are computed under an approximation regime: 200 randomly sampled flows per class from the test split, with Wasserstein-2 distances computed via Hera's relative-error mode at $\delta = 0.2$ and per-diagram truncation to the top $K = 50$ persistent features. We verified through a confirmation probe that doubling the diagram resolution from $K = 20$, $\delta = 0.5$ to the present configuration produced consistent attack-attribution rankings, indicating that the headline findings are not artifacts of aggressive approximation. Exact Wasserstein computation on the full test set is deferred to the full manuscript.
+\textit{Operating point.} Figure~\ref{fig:roc} shows the ROC curves. The threshold of Eq.~\eqref{eq:threshold}, set at the 95th percentile of validation Normal Traffic scores, produces a false-positive rate of \OpFprPct{}\% on test Normal Traffic, close to the nominal 5\%, so the calibration transfers across splits. At this threshold the detector flags a fraction \OpTpr{} of attack flows. Detection is uneven across attacks: \OpTprSybil{} for Sybil and \OpTprFlooding{} for Flooding, but only \OpTprBlackhole{} for Blackhole and \OpTprWormhole{} for Wormhole. At a 5\% false-positive budget the per-flow detector is therefore effective against the two volumetric attacks and weak against the two routing attacks, even though the AUC shows that routing-attack flows are ranked above Normal Traffic more often than not.
 
-\textit{Single-dataset evaluation.} All findings are reported on UAVIDS-2025 \cite{Zeng}, a single simulated benchmark. We make no claims about generalization to other UAV intrusion benchmarks or to real UAV network traffic, and we do not address the cross-dataset robustness limitations identified in Section II.A. Cross-benchmark evaluation is deferred to the full manuscript.
+\subsection{Per-Attack Manifold Attribution, Per-Flow}
+\label{sec:attribution}
 
-\textit{Per-manifold scale heterogeneity.} The three manifolds produce Wasserstein-2 distances on substantially different scales, with raw C2 distances roughly five times the magnitude of Network or Physical distances. In the headline configuration, per-manifold scores are summed without weighting; this is methodologically conservative because it avoids using validation data to determine per-manifold weights, but it is not the principled scaling choice. Per-manifold Z-score normalization computed on held-out validation Normal Traffic is the appropriate correction and is deferred to the full manuscript.
+We evaluate per-attack manifold attribution using one-versus-rest AUC. For each attack class $c$ and each manifold $m$, we treat class $c$ as the positive class and all other classes (Normal Traffic and the three remaining attack classes) as the negative class, and compute the AUC using the per-manifold score $s_m(q)$ of Eq.~\eqref{eq:anomaly_score} as the ranking signal. This AUC is the probability that a randomly chosen flow of class $c$ receives a higher score on manifold $m$ than a randomly chosen flow of any other class. Values near $1$ mean that the manifold isolates the attack, and values near $0.5$ mean no separation. We call the manifold with the highest AUC for an attack its dominant manifold. Normalization does not change these values, because it is a monotone transformation of each manifold's score.
 
-\textit{Hera approximation artifact on one seed.} Approximately $4.6\%$ of C2 manifold Wasserstein-2 computations on seed 123 exceeded a 5-second per-call cap and were truncated by the timeout mechanism, slightly depressing C2 anomaly scores for the affected flows on that seed. Network and Physical manifold computations completed without timeout across all three seeds. The dominant-manifold attributions reported in Section IV.B occur on Network and Physical for all four attack classes; the timeout artifact therefore does not affect the per-attack attribution finding. Variance estimates that include the C2 manifold (the C2-only, C2+Network, C2+Physical, and all-three binary AUC combinations in Fig.~\ref{fig:binary_auc}) inherit a small additional spread from this artifact and should be interpreted accordingly.
+% Row snippets are read into macros first: \input inside a tabular breaks the \hline that follows.
+\CatchFileDef{\exactattributionrows}{\rebuild/paper_snippets/exact_attribution_rows.tex}{}
+\CatchFileDef{\probeattributionrows}{\rebuild/paper_snippets/attribution_table_rows.tex}{}
+\begin{table}[t]
+\centering
+\caption{Per-attack one-versus-rest AUC on each manifold. Top: full test split, with bootstrap intervals that treat flows as independent. Bottom: ten-seed probe, mean $\pm$ standard deviation across seeds. The dominant manifold for each attack is in bold.}
+\label{tab:per_attack_auc}
+\begin{tabular}{lccc}
+\hline
+Attack class & C2 & Network & Physical \\
+\hline
+\multicolumn{4}{l}{\textit{Full test split}} \\
+\exactattributionrows
+\hline
+\multicolumn{4}{l}{\textit{Ten-seed probe}} \\
+\probeattributionrows
+\hline
+\end{tabular}
+\end{table}
 
-\subsection{Manuscript Extension}
+Table~\ref{tab:per_attack_auc} reports the results. Each attack class produces its strongest signal on one manifold. The two volumetric attacks are dominant on the Network manifold, with AUCs of \AucAttrSybil{} for Sybil and \AucAttrFlooding{} for Flooding. The two routing attacks are dominant on the Physical manifold, with \AucAttrBlackhole{} for Blackhole and \AucAttrWormhole{} for Wormhole. The same four dominant manifolds appear in the ten-seed probe, with small standard deviations across seeds, and they are the ones reported in the extended abstract from three seeds. The intervals in Table~\ref{tab:per_attack_auc} treat flows as independent and are too narrow for the reason given in Section~\ref{sec:detection}; we did not compute block-bootstrap intervals for attribution. The gap between each dominant manifold and its runner-up is, however, several times larger than the widening observed for the detection interval.
 
-The full manuscript, targeted for the December 2026 submission deadline, will extend this work along three axes.
+Several cells are well below $0.5$, for example Sybil on the Physical manifold. A value below $0.5$ does not mean the manifold is uninformative. It means that flows of that attack receive lower scores on that manifold than other flows do, so they sit closer to the Normal Traffic baseline there than Normal Traffic itself does. We do not exploit this reversed signal, because knowing its direction would require attack labels.
 
-\textit{Per-flow versus time-windowed analysis.} The methodology presented here operates per-flow, providing the maximum-resolution variant of multi-manifold persistent homology. A time-windowed variant, in which flows are aggregated into temporal windows and persistence diagrams are computed per window, reduces per-decision compute by a factor proportional to window size at the cost of attribution resolution. The full manuscript will report a direct comparison between per-flow and time-windowed regimes on UAVIDS-2025 at matched compute budgets, characterizing the tradeoff between detection latency, attribution resolution, and detection AUC. This comparison is the lead methodological contribution of the manuscript and motivates the deployment characterization that follows.
+Three of the four attributions are consistent with the feature-level signature predictions of Zeng et al. \cite{Zeng}. They predict that Blackhole attacks produce elevated PacketDropRate and reduced Throughput and that Wormhole attacks produce reduced AverageHopCount and inconsistent MeanDelay, all of which are Physical-manifold features, and that Flooding attacks produce anomalous transmission rates and volume metrics, which are Network-manifold features. Our attributions agree on these three.
 
-\textit{Onboard latency profiling.} Per-flow inference on the present 2021-era laptop hardware requires approximately one to three seconds per flow, consistent with periodic security audits but not with per-packet intrusion detection. The full manuscript will report onboard latency profiling on ARM-class hardware representative of typical UAV companion computers, identifying the operational regime in which time-windowed multi-manifold persistent homology is viable for in-flight deployment.
+Sybil is the single divergence. Zeng et al. predict that Sybil attacks manifest through unusual patterns in source addressing (SrcAddr, SrcPort), which are C2-manifold features. Per flow, we find Sybil's strongest signature on the Network manifold, with the C2 manifold a clear second (Table~\ref{tab:per_attack_auc}). Section~\ref{sec:windowedresults} shows that the time-windowed variant reverses this, and Section~\ref{sec:discussion} discusses why.
 
-\textit{Multi-seed evaluation and methodological refinements.} The present three-seed evaluation will expand to ten seeds with bootstrap confidence intervals, addressing the variance characterization that three seeds support only at the paper-ready threshold. Per-manifold Z-score normalization on held-out validation Normal Traffic will replace the unweighted sum used here, so that all three manifolds contribute on comparable scales. The Hera approximation artifact on seed 123 will be reanalyzed under an extended per-call timeout, eliminating the localized C2-manifold artifact. Exact Wasserstein computation on the full test set will replace the probe approximation, providing definitive AUC values rather than the bounded-approximation estimates reported here.
+\subsection{Time-Windowed Variant}
+\label{sec:windowedresults}
+
+\begin{table}[t]
+\centering
+\caption{Window-level detection AUC of the time-windowed variant (all three manifolds, normalized sum), for windows in FlowID order and for the shuffle control. Both intervals are for the ordered windows.}
+\label{tab:windowed}
+\begin{tabular}{cccccc}
+\hline
+$W$ & Test windows & AUC, ordered & Independent-window interval & Block-10 interval & AUC, shuffled \\
+\hline
+25 & \NWinTwentyFive{} & \AucWinTwentyFive{} & [\AucWinTwentyFiveLo{}, \AucWinTwentyFiveHi{}] & [\AucWinTwentyFiveBlockLo{}, \AucWinTwentyFiveBlockHi{}] & \AucWinShufTwentyFive{} \\
+50 & \NWinFifty{} & \AucWinFifty{} & [\AucWinFiftyLo{}, \AucWinFiftyHi{}] & [\AucWinFiftyBlockLo{}, \AucWinFiftyBlockHi{}] & \AucWinShufFifty{} \\
+100 & \NWinHundred{} & \AucWinHundred{} & [\AucWinHundredLo{}, \AucWinHundredHi{}] & [\AucWinHundredBlockLo{}, \AucWinHundredBlockHi{}] & \AucWinShufHundred{} \\
+200 & \NWinTwoHundred{} & \AucWinTwoHundred{} & [\AucWinTwoHundredLo{}, \AucWinTwoHundredHi{}] & [\AucWinTwoHundredBlockLo{}, \AucWinTwoHundredBlockHi{}] & \AucWinShufTwoHundred{} \\
+\hline
+\end{tabular}
+\end{table}
+
+\textit{Detection.} Table~\ref{tab:windowed} and Fig.~\ref{fig:detection_vs_w} report window-level detection. With windows taken in FlowID order, the AUC lies between \AucWinTwentyFive{} and \AucWinHundred{} across the four window sizes. The block-bootstrap intervals of the four window sizes overlap one another, so we do not identify a best window size. The ten ordered repeats give nearly identical AUCs at every window size, so the nondeterminism of the sparse construction on the Network manifold is immaterial here.
+
+These values should not be read against the per-flow AUC of Section~\ref{sec:detection} as if one method outperformed the other. A window-level AUC asks whether windows whose most common class is an attack are ranked above windows whose most common class is Normal Traffic. The unit of decision, the labels, and the number of decisions all differ from the per-flow case, and the block-bootstrap interval includes the per-flow value at every window size.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.6\textwidth]{fig_detection_vs_w}
+\caption{Window-level detection AUC against window size for windows in FlowID order and for the shuffle control. Shaded bands are independent-window intervals and dotted lines are block-10 intervals for the ordered windows. Horizontal lines mark the per-flow detector on the full test split and in the ten-seed probe, which are flow-level values shown for reference only.}
+\label{fig:detection_vs_w}
+\end{figure}
+
+\textit{Dependence on flow order.} When the test flows are shuffled before windowing, the AUC falls to between \AucWinShufTwentyFive{} and \AucWinShufTwoHundred{}, close to chance. The windowed detector therefore depends on consecutive flows belonging to the same class. This is expected from its construction. A window drawn from shuffled flows is a mixture of all five classes in similar proportions, whatever its label, so shuffled windows are nearly indistinguishable from one another. In FlowID order, three of the four attacks arrive in long contiguous runs, and their windows are nearly pure. The windowed result is thus a statement about traffic in which an attack, once under way, accounts for most of the flows in a window. It is not evidence that the windowed detector would find a small number of attack flows hidden in Normal Traffic.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_contamination}
+\caption{Fraction of ordered windows flagged, against the fraction of attack flows in the window, for each window size. The number of unique windows in each bin is printed along the bottom. The threshold here is the 95th percentile of the scores of windows with at most 5\% attack flows, not the validation threshold of Eq.~\eqref{eq:threshold}.}
+\label{fig:contamination}
+\end{figure}
+
+Figure~\ref{fig:contamination} examines this directly by grouping ordered windows by their fraction of attack flows. The fraction of windows flagged is low for attack-free windows and high in the highest bin, in which more than three quarters of the flows are attack flows. The intermediate bins contain few unique windows, particularly at $W = 100$ and $W = 200$, and the curve is not monotone there. We treat this figure as descriptive.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_attribution}
+\caption{One-versus-rest attribution AUC by attack and manifold (C2, N for Network, P for Physical) for the per-flow detector on the full test split and for the time-windowed variant at each window size. The outlined cell in each row is the dominant manifold. For nine of the sixteen window-level rows the dominant manifold's interval overlaps the runner-up's (see text).}
+\label{fig:attribution}
+\end{figure}
+
+\textit{Attribution.} Figure~\ref{fig:attribution} compares window-level attribution with the per-flow attribution of Section~\ref{sec:attribution}. We count a window-level attribution as resolved when the interval of the dominant manifold lies entirely above the interval of the runner-up, using independent-window intervals. This is a conservative rule of thumb, not a paired test.
+
+Sybil is resolved at every window size, and its dominant manifold is C2, with AUCs of \AucWinSybilConnTwentyFive{}, \AucWinSybilConnFifty{}, \AucWinSybilConnHundred{}, and \AucWinSybilConnTwoHundred{} at $W = 25$, 50, 100, and 200. This is the manifold predicted by Zeng et al. \cite{Zeng}, and it differs from the per-flow result. Blackhole is dominant on the Physical manifold at every window size, as it is per flow, but with AUCs between \AucWinBlackholePhysTwentyFive{} and \AucWinBlackholePhysHundred{}, which is close to chance. Blackhole flows are interleaved with Normal Traffic in FlowID order (Section~\ref{sec:dataset}), so windows labeled Blackhole are mixtures, and the windowed variant largely loses this attack. Its attribution is also unresolved at $W = 200$. Flooding and Wormhole are unresolved at every window size: for Flooding the C2 and Network manifolds are close, and for Wormhole the Network and Physical manifolds are close. In total, nine of the sixteen window-level attributions are unresolved. The windowed variant therefore gives coarser attribution than the per-flow detector, in which all four attacks have a clear dominant manifold.
+
+\subsection{Compute Cost and Latency}
+\label{sec:cost}
+
+\begin{table}[t]
+\centering
+\caption{Mean time per decision on each machine, from 30 decisions per row. Speedup is the machine's per-flow probe time divided by its time for the row. A window decision covers $W$ flows.}
+\label{tab:latency}
+\begin{tabular}{lcccc}
+\hline
+ & \multicolumn{2}{c}{Mean time per decision} & \multicolumn{2}{c}{Speedup over per-flow probe} \\
+Decision & Laptop & Raspberry Pi 5 & Laptop & Raspberry Pi 5 \\
+\hline
+Per-flow, probe configuration & \LatMacProbe{} s & \LatPiProbe{} s & -- & -- \\
+Per-flow, full-test configuration & \LatMacFull{} s & \LatPiFull{} s & -- & -- \\
+Window, $W = 25$ & \LatMacWTwentyFiveMs{} ms & \LatPiWTwentyFiveMs{} ms & \SpeedupMacWTwentyFive{}$\times$ & \SpeedupPiWTwentyFive{}$\times$ \\
+Window, $W = 50$ & \LatMacWFiftyMs{} ms & \LatPiWFiftyMs{} ms & \SpeedupMacWFifty{}$\times$ & \SpeedupPiWFifty{}$\times$ \\
+Window, $W = 100$ & \LatMacWHundredMs{} ms & \LatPiWHundredMs{} ms & \SpeedupMacWHundred{}$\times$ & \SpeedupPiWHundred{}$\times$ \\
+Window, $W = 200$ & \LatMacWTwoHundredMs{} ms & \LatPiWTwoHundredMs{} ms & \SpeedupMacWTwoHundred{}$\times$ & \SpeedupPiWTwoHundred{}$\times$ \\
+\hline
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:latency} reports the measured time per decision on both machines, following Section~\ref{sec:latency}.
+
+\textit{Per-flow cost.} A per-flow decision takes seconds. In the probe configuration the mean is \LatMacProbe{} s on the laptop (95th percentile \LatMacProbePNinetyFive{} s) and \LatPiProbe{} s on the Raspberry Pi 5 (95th percentile \LatPiProbePNinetyFive{} s). In the full-test configuration, which is the one that produces the AUC of \AucFullAllThree{}, the mean is \LatMacFull{} s on the laptop (95th percentile \LatMacFullPNinetyFive{} s) and \LatPiFull{} s on the Raspberry Pi 5 (95th percentile \LatPiFullPNinetyFive{} s). The Raspberry Pi 5 is slower than the laptop by a factor of \RatioPiMacProbe{} in the probe configuration and \RatioPiMacFull{} in the full-test configuration. These measurements replace the estimate of one to three seconds given in the extended abstract, which was too low. The cost is concentrated in one place: constructing the Vietoris-Rips complex on the 501 points of the C2 manifold accounts for \ShareConnRipsMacPct{}\% of the probe-configuration time on the laptop and \ShareConnRipsPiPct{}\% on the Raspberry Pi 5 (Fig.~\ref{fig:latency}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.6\textwidth]{fig_latency}
+\caption{Latency on the laptop. Top: mean per-flow time by manifold and stage in the probe configuration. Bottom: mean time per window decision at each window size, with the per-flow total marked for reference.}
+\label{fig:latency}
+\end{figure}
+
+\textit{Windowed cost.} A window decision takes between \LatMacWTwentyFiveMs{} ms at $W = 25$ and \LatMacWTwoHundredMs{} ms at $W = 200$ on the laptop, and between \LatPiWTwentyFiveMs{} ms and \LatPiWTwoHundredMs{} ms on the Raspberry Pi 5. At $W = 25$, one window decision is \SpeedupMacWTwentyFive{} times cheaper than one per-flow decision on the laptop and \SpeedupPiWTwentyFive{} times cheaper on the Raspberry Pi 5. At $W = 100$ the factors are \SpeedupMacWHundred{} and \SpeedupPiWHundred{}. The larger factors on the Raspberry Pi 5 arise because its per-flow time is longer, not because its windows are faster. Three points of scope apply to these factors. They compare one decision with one decision, and a window decision covers $W$ flows, so the cost per flow covered falls by a further factor of $W$. The windowed timings exclude the standardization of the window's flows, which takes milliseconds, and the one-time construction of the windowed baseline. The reference is the per-flow probe configuration, which is the cheaper of the two per-flow configurations.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.6\textwidth]{fig_frontier}
+\caption{Detection AUC against measured time per decision on the laptop. Windowed points carry independent-window intervals (bars with caps) and block-10 intervals (dotted). The per-flow point is the ten-seed probe at its measured cost, and the horizontal line is the per-flow AUC on the full test split. Window-level and flow-level AUCs are different quantities (Section~\ref{sec:windowedresults}).}
+\label{fig:frontier}
+\end{figure}
+
+\textit{Detection against cost.} Figure~\ref{fig:frontier} places both variants on one plot of detection AUC against time per decision. The windowed variant occupies the region from milliseconds to one second per decision, and the per-flow detector the region of several seconds. Within the limits stated above (window-level AUC is a different quantity, and it holds for ordered traffic), the windowed variant offers detection in the same range as the per-flow detector at two to three orders of magnitude less computation per decision at $W = 25$.
+
+\section{Discussion}
+\label{sec:discussion}
+
+\textit{The Sybil divergence.} Zeng et al. \cite{Zeng} predict that Sybil attacks appear in the addressing features, which form our C2 manifold. Per flow, we find Sybil's strongest signature on the Network manifold instead. At the window level, we find it on the C2 manifold at every window size, as predicted. We offer one hypothesis that is consistent with both observations. The per-flow detector asks how one flow sits relative to a fixed cloud of normal flows, and a single flow from a forged identity carries an address that is, on its own, unremarkable; what is unusual about that flow is its volume profile. The windowed detector builds its point cloud from the flows of the window themselves, and a window of Sybil traffic contains many distinct forged identities at once, which changes the shape of the window's point cloud in the addressing features. On this reading, the addressing signature that Zeng et al. describe is a property of a set of flows and is not visible in any one of them. We have not tested this hypothesis directly, and we cannot exclude that the pattern is a peculiarity of how UAVIDS-2025 simulates Sybil traffic.
+
+\textit{Choosing between the variants.} The two variants suit different uses. The per-flow detector gives a decision and a clear dominant manifold for every flow, at a cost of several seconds per flow on the hardware we measured. That is compatible with auditing recorded traffic and not with inspecting every flow in flight. The windowed variant gives a decision every $W$ flows in milliseconds to about one second, with reliable attribution only for Sybil, weak sensitivity to Blackhole, and a dependence on attack flows arriving together. A layered arrangement follows naturally: the windowed variant as a continuous monitor, and the per-flow detector applied to the flows of windows that it flags. We have not evaluated such a combination.
+
+\textit{What the Raspberry Pi 5 measurements show.} The measurements show that the windowed variant runs in about one second or less per decision, on average, on a companion-class single-board computer, and that the per-flow detector runs there at roughly twice the laptop's time. They come from one board on mains power with active cooling, running reference Python code in a single process, with 30 decisions per configuration. They do not include flight conditions, a power budget, thermal limits, or competition from other onboard workloads, and the code has not been optimized. They should be read as an existence result for this class of hardware, not as a characterization of in-flight performance.
+
+\section{Limitations and Future Work}
+\label{sec:limitations}
+
+\textit{Single simulated benchmark.} All findings are reported on UAVIDS-2025 \cite{Zeng}. We make no claims about other UAV intrusion benchmarks or real UAV network traffic, and we do not address the cross-dataset robustness problem described in Section~\ref{sec:background}. Evaluation on a second benchmark is the most important next step.
+
+\textit{No timestamps.} UAVIDS-2025 has no time field. FlowID order stands in for time, and the test split is a sample of the dataset, so test windows are made of flows that are near one another in that order but not adjacent. The windowed results depend on this ordering, as the shuffle control shows, and on the long contiguous attack runs that the dataset contains.
+
+\textit{Correlated flows and windows.} Scores of neighboring flows and of neighboring windows are correlated. Our block-bootstrap intervals account for dependence within contiguous runs, but several classes form only a few such runs in the test split, so the intervals are indicative. Block-bootstrap intervals were computed for the all-three detection AUC only.
+
+\textit{High-precision, not exact, Wasserstein distances.} All Wasserstein distances carry a relative error of up to $\delta = 0.01$ ($\delta = 0.2$ in the probe). Computation with $\delta = 0$ was intractable.
+
+\textit{One reference set and a nondeterministic construction.} A single 500-flow reference cloud is used throughout, and we did not measure sensitivity to its selection. The sparse Vietoris-Rips construction is not reproducible bit for bit, so results on the C2 and Network manifolds per flow, and on the Network manifold for windows, are reproducible statistically.
+
+\textit{Weak detection of routing attacks.} At the 5\% false-positive operating point, the per-flow detector flags about a third of Blackhole and Wormhole flows, and the windowed variant is near chance on Blackhole.
+
+\textit{Latency scope and a numerical hazard.} Latency was measured on two machines with unoptimized code (Section~\ref{sec:discussion}). In addition, the Wasserstein solver can fail to terminate when two diagrams differ only at the level of floating-point rounding. We observed this when diagrams computed on the Raspberry Pi 5 were compared with baseline barcodes computed on the laptop, and not when the baselines were computed on the same machine. A deployed detector should build its baselines on the machine that runs it and should guard each distance computation with a time limit.
+
+Beyond a second benchmark, future work includes reducing the cost of the C2 complex, which dominates per-flow time, evaluating the layered arrangement of Section~\ref{sec:discussion}, and measuring the windowed variant on overlapping windows and on traffic with known timestamps.
 
 \section{Conclusion}
+\label{sec:conclusion}
 
-We applied multi-manifold persistent homology to UAV swarm intrusion detection on the UAVIDS-2025 benchmark, decomposing each network flow into three functional subspaces and computing per-manifold anomaly scores via Wasserstein-2 distance to a reference cloud of normal traffic. The resulting detector requires no attack labels at any stage and achieves binary detection AUC of $0.86 \pm 0.00$ on the Traffic Volume and Performance subspaces. Each of four attack classes produces a reproducible signal on a specific subspace, and three of four attributions agree with the feature-level predictions in the dataset's source paper. The single divergence (Sybil attacks manifesting on Traffic Volume rather than the predicted Connection subspace) suggests that topological analysis captures structural signatures that flow-feature inspection does not.
+We applied multi-manifold persistent homology to UAV swarm intrusion detection on the UAVIDS-2025 benchmark. Each network flow is decomposed into three functional subspaces, and each subspace is scored by the Wasserstein-2 distance between a persistence diagram and a baseline built from normal traffic. No attack label is used at any stage of calibration. On the full test split, the per-flow detector reaches an AUC of \AucFullAllThree{} [\AucFullAllThreeBlockLo{}, \AucFullAllThreeBlockHi{}]. Each of the four attack classes has a dominant subspace, with one-versus-rest AUCs from \AucAttrWormhole{} to \AucAttrSybil{}, and three of the four agree with the feature-level predictions of the dataset's authors.
 
-The contribution is functional-subsystem-level attribution under label-free calibration, complementary to the higher classification accuracy of supervised baselines that require labeled adversary data. As UAV swarm deployment continues to outpace the availability of labeled attack corpora, detection methods that calibrate on normal operational data alone become operationally relevant. The full manuscript characterizes the deployment-oriented variants of this approach.
+A time-windowed variant reaches window-level AUCs from \AucWinTwentyFive{} to \AucWinHundred{} on traffic in recorded order, at a cost per decision that is two to three orders of magnitude lower at the smallest window size, and it runs in milliseconds to about one second per decision on a Raspberry Pi 5. It depends on attack flows arriving together and gives coarser attribution, but it recovers the Sybil signature on the Connection subspace where the dataset's authors predicted it, which the per-flow detector does not.
+
+The contribution is detection and functional-subsystem attribution under label-free calibration, with its cost measured on companion-class hardware. It complements supervised classifiers, which are more accurate when labeled attack data are available. As UAV swarm deployment outpaces the availability of labeled attack corpora, methods that calibrate on normal operational data alone become operationally relevant.
 
 \section*{Acknowledgments}
 
-Oliver Liu thanks co-advisors Dr. Liang Sun (Associate Professor in the Department of Mechanical Engineering and Director of the Advanced Vehicle Intelligence and Autonomy Laboratory at Baylor University, AIAA Associate Fellow) and Dr. Natnael Negash (Postdoctoral Research Associate in the Department of Mechanical Engineering at Baylor University) for their guidance throughout this research and their detailed feedback on the manuscript. This project originated in the 2026 Engineering and Computer Science Summit Research Showcase at Baylor University, where an earlier formulation of this work, titled ``Reading the Shape of an Attack: Topology-Based Intrusion Detection for Drone Swarms,'' received first place in the undergraduate category under Dr. Sun's faculty mentorship. The present extended abstract substantially refines that work and reports findings derived from subsequent experiments.
+Oliver Liu thanks co-advisors Dr. Liang Sun (Associate Professor in the Department of Mechanical Engineering and Director of the Advanced Vehicle Intelligence and Autonomy Laboratory at Baylor University, AIAA Associate Fellow) and Dr. Natnael Negash (Postdoctoral Research Associate in the Department of Mechanical Engineering at Baylor University) for their guidance throughout this research and their detailed feedback on the manuscript. This project originated in the 2026 Engineering and Computer Science Summit Research Showcase at Baylor University, where an earlier formulation of this work, titled ``Reading the Shape of an Attack: Topology-Based Intrusion Detection for Drone Swarms,'' received first place in the undergraduate category under Dr. Sun's faculty mentorship. This paper substantially refines that work and reports findings derived from subsequent experiments.
 
 Anthropic's Claude was used during manuscript preparation to assist with drafting text, refining mathematical notation, refactoring the experiment code, and writing \LaTeX{} figures. The authors directed all substantive decisions, including the research questions, experiment design, methodology, data analysis, and conclusions. All AI-generated content was reviewed and revised by the authors before inclusion in the manuscript.
 
