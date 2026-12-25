@@ -324,6 +324,12 @@ def _cmd_normal_scaling_windowed(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_normal_scaling_reference(args: argparse.Namespace) -> int:
+    from . import normal_scaling_reference
+    normal_scaling_reference.run_check(n_jobs=args.n_jobs)
+    return 0
+
+
 def _cmd_normal_scaling_report(args: argparse.Namespace) -> int:
     from . import normal_scaling
     print(normal_scaling.write_report(debug=args.debug, partial=args.partial, B=args.bootstrap))
@@ -429,6 +435,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--report-only", action="store_true", help="Rebuild tables and report only.")
     p.add_argument("--bootstrap", type=int, default=1000)
     p.set_defaults(func=_cmd_normal_scaling_windowed)
+
+    p = sub.add_parser("normal-scaling-reference",
+                       help="Normal-only scaling with the published reference flows, on 2,880 "
+                            "random flows: separates scaling from reference-cloud effects.")
+    p.add_argument("--n-jobs", type=int, default=3)
+    p.set_defaults(func=_cmd_normal_scaling_reference)
 
     p = sub.add_parser("latency-report",
                        help="Re-render LATENCY_RESULTS.md for every measured host (no timing).")

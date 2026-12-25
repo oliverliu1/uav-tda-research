@@ -162,11 +162,15 @@ def _shard_path(ws: Workspace, start: int) -> Path:
     return ws.root / "shards" / f"shard_{start:05d}.csv"
 
 
-def score_all(ws: Workspace, n_jobs: int = 3, debug: bool = False) -> None:
-    """Score every flow; finished shards are skipped, so a rerun resumes."""
+def score_all(ws: Workspace, n_jobs: int = 3, debug: bool = False,
+              n_flows: "int | None" = None) -> None:
+    """Score every flow (or the first ``n_flows`` of the random order).
+
+    Finished shards are skipped, so a rerun resumes.
+    """
     from joblib import Parallel, delayed
 
-    order = flow_order(ws, debug)
+    order = flow_order(ws, debug).iloc[:n_flows]
     caps = json.loads((ws.outputs_dir / "max_edge_lengths.json").read_text())
     clouds = tda.compute_reference_clouds(ws, np.load(ws.outputs_dir / "reference_indices.npy"))
     baselines = exact.load_baselines(ws.root / "baselines")
@@ -290,7 +294,8 @@ def _flags(val: pd.DataFrame, test: pd.DataFrame, subset: str) -> np.ndarray:
     return test[f"W2_{subset}"].to_numpy(dtype=float) > tau
 
 
-def compare(published: dict, normal_only: dict, B: int = 1000, n_jobs: int = 4) -> pd.DataFrame:
+def compare(published: dict, normal_only: dict, B: int = 1000, n_jobs: int = 4,
+            block_len: int = BLOCK_LEN) -> pd.DataFrame:
     """Every AUC, attribution and operating-point comparison, one row each.
 
     Both arguments are {"val", "test"} raw-distance frames holding the same
@@ -331,7 +336,7 @@ def compare(published: dict, normal_only: dict, B: int = 1000, n_jobs: int = 4) 
 
     # Threads: the statistics are closures, and nothing large needs copying.
     results = Parallel(n_jobs=n_jobs, prefer="threads")(
-        delayed(paired_intervals)(stat, x, y, labels, B=B) for _, stat, x, y in jobs)
+        delayed(paired_intervals)(stat, x, y, labels, block_len=block_len, B=B) for _, stat, x, y in jobs)
     return pd.DataFrame([{"measure": k[0], "attack_class": k[1], "subset": k[2], **r}
                          for (k, *_), r in zip(jobs, results)])
 
