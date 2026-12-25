@@ -315,6 +315,15 @@ def _cmd_normal_scaling(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_normal_scaling_windowed(args: argparse.Namespace) -> int:
+    from . import normal_scaling_windowed
+    if args.report_only:
+        print(normal_scaling_windowed.write_report(debug=args.debug, B=args.bootstrap))
+    else:
+        normal_scaling_windowed.run_campaign(n_jobs=args.n_jobs, debug=args.debug)
+    return 0
+
+
 def _cmd_normal_scaling_report(args: argparse.Namespace) -> int:
     from . import normal_scaling
     print(normal_scaling.write_report(debug=args.debug, partial=args.partial, B=args.bootstrap))
@@ -411,6 +420,15 @@ def build_parser() -> argparse.ArgumentParser:
                         "to results/ or paper/.")
     p.add_argument("--bootstrap", type=int, default=1000)
     p.set_defaults(func=_cmd_normal_scaling_report)
+
+    p = sub.add_parser("normal-scaling-windowed",
+                       help="Windowed evaluation with normal-only scaling (80 runs, resumable), "
+                            "then paired timing and the comparison report.")
+    p.add_argument("--n-jobs", type=int, default=3)
+    p.add_argument("--debug", action="store_true", help="Two W=200 runs, separate cache directory.")
+    p.add_argument("--report-only", action="store_true", help="Rebuild tables and report only.")
+    p.add_argument("--bootstrap", type=int, default=1000)
+    p.set_defaults(func=_cmd_normal_scaling_windowed)
 
     p = sub.add_parser("latency-report",
                        help="Re-render LATENCY_RESULTS.md for every measured host (no timing).")
