@@ -39,7 +39,7 @@ log = logging.getLogger("uav_tda.normal_scaling")
 
 ORDER_SEED = 0
 SHARD_SIZE = 240
-CHUNK_SIZE = 20
+CHUNK_SIZE = 8            # 30 chunks per shard: divides evenly among 3, 5 or 6 workers
 DEBUG_FLOWS = 60
 FLOW_WATCHDOG_S = 900.0
 BLOCK_LEN = 250          # the block length quoted beside 0.9082
