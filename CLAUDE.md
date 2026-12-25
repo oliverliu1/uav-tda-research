@@ -3,24 +3,25 @@
 Agent instructions for this repository. Humans start at `README.md`; the research framing,
 settled decisions, and dated decision log are in `CLAUDE/PROJECT_BRIEF.md`; the current
 manuscript-readiness status is `CLAUDE/STATUS.md`. Read the brief before making or changing
-any scientific claim. Do not relitigate decisions recorded there.
+any scientific claim. Do not relitigate decisions recorded there. If new data contradicts one, say so
+and log it.
 
 ## What this is
 
 Research code for **multi-manifold persistent homology (TDA) for UAV intrusion detection** on
-UAVIDS-2025, targeting AIAA SciTech 2027 (extended abstract submitted; full manuscript due
-**2026-12-01, 8:00 PM Eastern**; submitted abstract, not edited, in `CLAUDE/SciTech2027_IntelligentSystems_Liu/`;
-full manuscript in progress in `CLAUDE/SciTech2027_Manuscript/`, plan in
-`docs/superpowers/plans/2026-11-23-plan9-manuscript-rewrite.md`). Experiment
+UAVIDS-2025, targeting AIAA SciTech 2027 (extended abstract submitted, not edited, in
+`CLAUDE/SciTech2027_IntelligentSystems_Liu/`; **full manuscript submitted 2026-12-01**, source in
+`CLAUDE/SciTech2027_Manuscript/`, built from `main` at `c763b77`; plan in
+`docs/superpowers/plans/2026-11-23-plan9-manuscript-rewrite.md`; follow-ups in `CLAUDE/STATUS.md`). Experiment
 infrastructure, not a product. The "TDA improves supervised accuracy" framing is **dead** (raw RF
 hits 96.3%). The paper claims label-free Wasserstein-2 detection, per-attack manifold attribution,
-and 3-of-4 agreement with Zeng et al. (2025). Infrastructure work is complete (Phases 1–7, PRs
-#11–#17); remaining work is manuscript-side.
+and 3-of-4 agreement with Zeng et al. (2025). The core infrastructure is complete; open work,
+including experiments not yet built, is listed in `CLAUDE/STATUS.md`.
 
 ## Environment (pinned; do not upgrade)
 
 anaconda Python 3.9.7 running under **Rosetta 2** on an Apple M1 Pro, 16 GB RAM, chronically
-memory-pressured, ~10 GB free disk. numpy 1.20.3, gudhi 3.11.0 (conda-only; PyPI resolves 3.10.1),
+memory-pressured, little free disk (check `df -h .`). numpy 1.20.3, gudhi 3.11.0 (conda-only; PyPI resolves 3.10.1),
 scikit-learn 1.3.2. Install with `pip install -e ".[dev]"` (pyproject bounds are correct).
 `requirements.txt` holds the exact pins of this env (for reproducing it, e.g. on a companion board); day-to-day install is still `pip install -e ".[dev]"`.
 No new runtime dependencies (e.g. POT) without an explicit decision.
@@ -28,10 +29,10 @@ No new runtime dependencies (e.g. POT) without an explicit decision.
 ## Commands
 
 ```bash
-make test        # fast suite (pytest -m "not slow"), ~2 min, 218 tests — run before claiming anything works
+make test        # fast suite (pytest -m "not slow"), a few minutes — run before claiming anything works
 make test-all    # includes slow monolith-equivalence tests (needs .cache/monolith-debug/)
 make lint        # ruff, safety tier
-uav-tda --help   # 20 subcommands; README "Quickstart" + "Results docs" list which command regenerates which paper/*.md
+uav-tda --help   # all subcommands; README "Quickstart" + "Results docs" list which command regenerates which paper/*.md
 uav-tda latency --fresh-baselines --exact-arm   # on any machine other than this Mac ALWAYS pass --fresh-baselines
 uav-tda latency --exact-only   # add just the 0.9082 arm to a host that already has a summary
 uav-tda latency-report   # re-render LATENCY_RESULTS.md for every host from committed CSVs, no timing
@@ -42,8 +43,12 @@ make bundle   # manuscript-numbers, then the self-contained Overleaf copy (build
 uav-tda artifacts [--root PATH]   # Phase 8: figures/tables/snippets + paper/MANUSCRIPT_ARTIFACTS.md from committed CSVs, no recompute
 ```
 
-Every subcommand supports `--debug` (fast stratified smoke) except `probe`, `znorm-report`,
-`manuscript-report`, `artifacts`, `hang-check`, `latency-report`, `manuscript-numbers`, `manuscript-bundle`. `outputs/` (32 GB, gitignored) already holds the prep CSVs and per-flow
+`--debug` only changes `prep`, which then writes a small stratified sample; later pipeline phases are
+fast only when they run on that sample. `exact`, `windowed`, `latency` and their reports accept the
+flag but ignore it and do the full job. For a smoke run, use `uav-tda all --debug --root <scratch dir>`
+with `data/` linked into that directory: without `--root`, `prep --debug` overwrites the frozen
+`outputs/`. (`normal-scaling --debug` is separate: 60 flows, in its own `.cache/` directory.)
+`outputs/` (32 GB, gitignored) already holds the prep CSVs and per-flow
 persistence diagrams; `uav-tda tda` never needs re-running for probe/exact/windowed/latency.
 
 ## File discipline
@@ -104,7 +109,9 @@ for resumability. Check free disk before any `tda`/`features` rebuild. Git from 
 
 ## Process
 
-Superpowers workflow: brainstorm → spec → TDD plan → subagent-driven implementation with
-reviewer, final whole-branch review. Plans/specs live in `docs/superpowers/`. Append dated
+Superpowers workflow: brainstorm → spec → TDD plan → implementation → final whole-branch review.
+Implement in the main session by default. Use subagents only for large, independent pieces of work
+whose payoff clearly exceeds the cost of re-establishing context, and have a reviewer check what they
+deliver. Plans/specs live in `docs/superpowers/`. Append dated
 entries to the decision log at the bottom of `CLAUDE/PROJECT_BRIEF.md` for any decision that
 changes framing, numbers, or file discipline.
