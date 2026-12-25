@@ -144,11 +144,11 @@ co-authors may be slow to respond from 11-26 to 11-29.
 |---|---|---|---|
 | 0 | Manuscript location, numbers file, build, Overleaf bundle | 11-23 (done) | Approve the mechanism |
 | 1 | §III Methodology and pipeline figure | 11-24 (done 11-23) | Review the methods text |
-| 2 | §IV Results with figures and tables | 11-25 | Review results and the Sybil wording |
-| 3 | §V–§VII, abstract, introduction | 11-27 | Full draft to co-authors |
-| 4 | Bibliography, appendix, final number audit against the CSVs | 11-28 | Final read |
-| Review | Co-author comments and revisions | 11-29 to 11-30 | Sign-off to submit |
-| Submit | Final bundle build and upload | 12-01, by midday | |
+| 2 | §IV Results with figures and tables | 11-25 (done 12-01) | Review results and the Sybil wording |
+| 3 | §V–§VII, abstract, introduction | 11-27 (done 12-01) | Full draft to co-authors |
+| 4 | Bibliography, appendix, final number audit against the CSVs | 11-28 (done 12-01; no appendix) | Final read |
+| Review | Co-author comments and revisions | 11-29 to 11-30 (not held; one outside review 12-01) | Sign-off to submit |
+| Submit | Final bundle build and upload | 12-01, by midday (submitted 12-01 evening) | |
 
 Each phase is one branch and pull request. After each phase, `make bundle` gives an Overleaf
 copy of the current draft.

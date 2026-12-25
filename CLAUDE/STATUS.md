@@ -1,4 +1,4 @@
-# Project Status — 2026-11-23 (evening)
+# Project Status — 2026-12-01 (full manuscript submitted)
 
 One page on where everything stands. Framing and decisions: `CLAUDE/PROJECT_BRIEF.md`.
 Manuscript audit (dated 2026-10-18 snapshot, not updated): `CLAUDE/MANUSCRIPT_READINESS_AUDIT.md`. Agent rules: root `CLAUDE.md`.
@@ -7,8 +7,11 @@ Human entry point: `README.md`.
 ## Where we are
 
 - **Extended abstract:** submitted to AIAA SciTech 2027 (Intelligent Systems). Source
-  `CLAUDE/SciTech2027_IntelligentSystems_Liu/main.tex`, untouched since submission. Full
-  manuscript due **2026-12-01, 8:00 PM Eastern**.
+  `CLAUDE/SciTech2027_IntelligentSystems_Liu/main.tex`, untouched since submission.
+- **Full manuscript: submitted 2026-12-01** (before the 8:00 PM Eastern deadline), 17 pages, built
+  from `main` at `c763b77`. Source `CLAUDE/SciTech2027_Manuscript/`. Copyright option B, holder the
+  three authors (Baylor BU-PP 721 §7.3 leaves copyright in research papers with their creators; no
+  external grant). Follow-ups are listed under "After submission" below.
 - **Infrastructure:** complete. Seven-phase program (2026-09-19 → 09-23, PRs #11–#17) delivered the
   `uav_tda` package, equivalence tests against the frozen `pipeline.py`, z-normalized scoring, a
   10-seed bootstrap campaign, the time-windowed variant, the full-test high-precision Wasserstein
@@ -71,6 +74,23 @@ attribution, ROC); snippets `full_path_frontier_pgfplots.tex`, `exact_attributio
   over attack_frac <= 0.05 windows (43/16/9/5 unique at W=25/50/100/200), not val-Normal Q95.
 - Per-flow attribution block is a single full-test estimate; windowed blocks are 10-run means.
 - Thinnest contamination bin is n=1 (W=100, bin 0); low power.
+
+## After submission (open as of 2026-12-01)
+
+The manuscript was drafted from Section IV onward on the deadline day and had one outside review
+but no co-author review. Before the conference (January 2027):
+
+- **Co-authors:** tell Dr. Sun and Dr. Negash what was submitted, the copyright choice (B), the
+  AI-use statement, and the Sybil hypothesis wording in the Discussion.
+- **Label-free baseline without topology** (isolation forest; nearest-reference distance to the same
+  500 flows). The reviewer's largest gap; the paper lists it as a limitation. Nothing in the repo
+  covers it.
+- **Score saturation at the filtration cap:** stated as a limitation, not measured.
+- **Author name:** the paper and ScholarOne say "Oliver Liu"; the author's published name is
+  "Oliver Y. Liu". ScholarOne could not be edited; ask AIAA to correct the record if wanted.
+- **References not fully confirmed:** `Eroglu` (chapter authors, pages), `Cevik` (volume, pages).
+  Web sources carry no retrieval dates.
+- **Not done:** the optional appendix; a build on Overleaf itself (the PDF was built locally).
 
 ## Open author decisions
 

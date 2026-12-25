@@ -94,8 +94,9 @@ beats N+P (0.893 vs 0.869 at 10 seeds; 0.908 vs 0.874 at full test).
 
 **Explicit non-claims:**
 - Not higher accuracy than supervised classifiers (RF 96.3% beats every TDA configuration).
-- Not demonstrated real-time or onboard deployment. Per-flow cost is 3.6 s on an emulated
-  workstation; companion-class (Jetson/RPi) numbers do not exist yet.
+- Not demonstrated real-time or onboard deployment. Per-flow cost is 3.6–5.8 s on the Rosetta
+  M1 Pro and 8.4–10.5 s on a Raspberry Pi 5 (one board, mains power, n=30); an existence result,
+  not in-flight performance.
 - Not that TDA features complement raw features for supervised classification.
 - No generalization beyond UAVIDS-2025 (single simulated benchmark, no timestamps).
 - Never cite the poster's "57.1% baseline" (provenance unknown); never claim zero-day detection.
@@ -174,7 +175,7 @@ beats N+P (0.893 vs 0.869 at 10 seeds; 0.908 vs 0.874 at full test).
 **Manuscript corrections (must land in the full manuscript):**
 1. §V "exact Wasserstein on the full test set" → "high-precision (δ≤0.01)" plus the intractability finding.
 2. §V "1–3 s per flow" → measured 3.58 s mean / 3.86 s p95 (C2 Rips dominates).
-3. Latency numbers are Rosetta-emulated workstation figures, not companion-class hardware.
+3. Latency is measured on two machines (Rosetta M1 Pro; Raspberry Pi 5), with unoptimized single-process Python; not flight conditions.
 4. Windowed compute frontier: **resolved in `paper/MANUSCRIPT_ARTIFACTS.md`** (full-path latency cost;
    478x at W=25; old 0.0602 s / 6.6x superseded). The manuscript text still needs updating.
 5. Reconcile window-level attribution flips (Sybil→C2 etc.) with the per-flow attribution story.
@@ -247,3 +248,4 @@ with its date. If new data contradicts anything here, raise it explicitly and ap
 - **2026-11-23 (results sign-off):** The author approved all six results docs with no amendments: `paper/EXACT_RESULTS.md`, `MANUSCRIPT_STATS.md`, `ZNORM_RESULTS.md`, `WINDOWED_RESULTS.md`, `LATENCY_RESULTS.md`, `MANUSCRIPT_ARTIFACTS.md`, as committed at `68dae1b` (PR #24 merge) and reviewed on the sign-off page built from that commit. Their numbers may now be used in `main.tex`, with the caveats each doc states (block-250 interval beside 0.9082; block-10 beside the windowed intervals; 0.9082 paired with the full-diagram latency arm; per-host speedups). The generated reports still carry their "pending sign-off" sections, since that text is produced by the generators; this entry is the record of approval. The `main.tex` rewrite is unblocked and not yet started.
 - **2026-11-23 (manuscript rewrite started; plan 9):** Author approved the section-by-section plan (`docs/superpowers/plans/2026-11-23-plan9-manuscript-rewrite.md`) with these decisions: the full manuscript lives in `CLAUDE/SciTech2027_Manuscript/` and the submitted abstract directory stays untouched; numbers in running text are generated LaTeX macros (`uav-tda manuscript-numbers`, `paper_snippets/manuscript_numbers.tex`), not typed; AIAA template as supplied, no page limit; Discussion is its own short section. Convention: prose AUCs and interval bounds at two decimals with ordinary rounding (0.9082 [0.8852, 0.9299] reads 0.91 [0.89, 0.93]); tables carry four.
 - **2026-11-23 (deadline; Overleaf):** The author gave the manuscript deadline as 2026-12-01, 8:00 PM Eastern, and builds on Overleaf (TeXstudio also acceptable). Added `uav-tda manuscript-bundle` / `make bundle`: a self-contained copy of the working copy (sources, generated numbers, snippets, figures) whose `main.tex` is byte-identical to the repo's; only `paths.tex` differs. Plan 9's schedule was compressed to target dates ending with co-author review on 11-29/30.
+- **2026-12-01 (full manuscript submitted):** Sections IV–VII, the abstract and the introduction were drafted on the deadline day (PRs #27–#32; `main` at `c763b77`), reviewed once by an outside reader, and submitted to AIAA SciTech 2027 as a 17-page PDF. Changes during review: three Limitations items added (no label-free baseline without topology; addressing features in C2; score saturation at the filtration cap); a window is described as labelled with its most common class (not a strict majority); every mention of the extended abstract removed; the first machine named "M1 Pro"; a full reference check (wrong `Bruillard` DOI, two wrong titles, `Rugo` pages). Author footnotes give the role held when the work was done and the current affiliation; the byline stays "Oliver Liu" to match ScholarOne. Copyright option B, holder the three authors (Baylor BU-PP 721 §7.3; no external grant). No co-author review took place before submission; follow-ups are in `CLAUDE/STATUS.md`.
