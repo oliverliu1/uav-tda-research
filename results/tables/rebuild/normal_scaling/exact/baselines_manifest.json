@@ -1,0 +1,67 @@
+{
+  "created_utc": "2026-12-25T19:44:03.557933+00:00",
+  "manifolds": {
+    "c2": {
+      "0": {
+        "file": "baselines_c2_dim0.npy",
+        "shape": [
+          500,
+          2
+        ]
+      },
+      "1": {
+        "file": "baselines_c2_dim1.npy",
+        "shape": [
+          239,
+          2
+        ]
+      },
+      "2": {
+        "file": "baselines_c2_dim2.npy",
+        "shape": [
+          41,
+          2
+        ]
+      }
+    },
+    "network": {
+      "0": {
+        "file": "baselines_network_dim0.npy",
+        "shape": [
+          500,
+          2
+        ]
+      },
+      "1": {
+        "file": "baselines_network_dim1.npy",
+        "shape": [
+          179,
+          2
+        ]
+      },
+      "2": {
+        "file": "baselines_network_dim2.npy",
+        "shape": [
+          37,
+          2
+        ]
+      }
+    },
+    "physical": {
+      "0": {
+        "file": "baselines_physical_dim0.npy",
+        "shape": [
+          500,
+          2
+        ]
+      },
+      "1": {
+        "file": "baselines_physical_dim1.npy",
+        "shape": [
+          153,
+          2
+        ]
+      }
+    }
+  }
+}

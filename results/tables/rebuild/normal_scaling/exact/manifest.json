@@ -1,0 +1,20 @@
+{
+  "shards": {
+    "test_00000": {
+      "class_filter": null,
+      "n_rows": 18326,
+      "path": "distances_test.csv",
+      "size": 18326,
+      "split": "test",
+      "start": 0
+    },
+    "val_00000": {
+      "class_filter": "Normal Traffic",
+      "n_rows": 3926,
+      "path": "distances_val.csv",
+      "size": 3926,
+      "split": "val",
+      "start": 0
+    }
+  }
+}
