@@ -136,14 +136,15 @@ def validate_class_balance(labels, train_idx, val_idx, test_idx) -> None:
                 )
 
 
-def scale_manifold(train_df, val_df, test_df):
-    """Fit StandardScaler on train, transform all three splits."""
+def scale_manifold(train_df, val_df, test_df, fit_mask=None):
+    """Fit StandardScaler on train (or its ``fit_mask`` rows), transform all three splits."""
     import pandas as pd
     from sklearn.preprocessing import StandardScaler
 
     scaler = StandardScaler()
+    scaler.fit(train_df if fit_mask is None else train_df[fit_mask])
     train_scaled = pd.DataFrame(
-        scaler.fit_transform(train_df), columns=train_df.columns, index=train_df.index,
+        scaler.transform(train_df), columns=train_df.columns, index=train_df.index,
     )
     val_scaled = pd.DataFrame(
         scaler.transform(val_df), columns=val_df.columns, index=val_df.index,
@@ -188,8 +189,11 @@ def save_label_artifacts(ws: Workspace, labels, splits: dict) -> None:
         labels.iloc[idx].to_csv(ws.outputs_dir / f"labels_{name}.csv", index=False)
 
 
-def process_manifolds(ws: Workspace, encoded, splits: dict) -> tuple[dict, dict]:
-    """Scale each manifold on train, save per-split CSVs, return (scalers, combined_chunks)."""
+def process_manifolds(ws: Workspace, encoded, splits: dict, fit_mask=None) -> tuple[dict, dict]:
+    """Scale each manifold on train, save per-split CSVs, return (scalers, combined_chunks).
+
+    ``fit_mask`` (boolean, train-split row order) restricts the rows that set mu and sigma.
+    """
     scalers: dict = {}
     combined_chunks: dict[str, list] = {name: [] for name in splits}
     for manifold_name, cols in config.MANIFOLDS.items():
@@ -198,7 +202,7 @@ def process_manifolds(ws: Workspace, encoded, splits: dict) -> tuple[dict, dict]
             name: sub.iloc[idx].reset_index(drop=True) for name, idx in splits.items()
         }
         train_scaled, val_scaled, test_scaled, scaler = scale_manifold(
-            per_split["train"], per_split["val"], per_split["test"]
+            per_split["train"], per_split["val"], per_split["test"], fit_mask=fit_mask,
         )
         scalers[manifold_name] = scaler
         scaled_by_split = {"train": train_scaled, "val": val_scaled, "test": test_scaled}
@@ -218,9 +222,21 @@ def save_combined_originals(ws: Workspace, combined_chunks: dict) -> None:
         combined.to_csv(ws.outputs_dir / f"original_features_{name}.csv", index=False)
 
 
-def run_prep(ws: Workspace, debug: bool = False, seed: int = config.PRIMARY_SEED) -> None:
-    """Phase 2: load, encode, split, scale, and save per-manifold CSVs."""
+SCALER_FITS = ("train", "normal")
+
+
+def run_prep(ws: Workspace, debug: bool = False, seed: int = config.PRIMARY_SEED,
+             scaler_fit: str = "train") -> None:
+    """Phase 2: load, encode, split, scale, and save per-manifold CSVs.
+
+    ``scaler_fit="train"`` (the published paper) sets mu and sigma from every
+    training flow, about 79% of them attacks. ``"normal"`` uses only the
+    training split's Normal Traffic.
+    """
     import pickle
+
+    if scaler_fit not in SCALER_FITS:
+        raise ValueError(f"scaler_fit must be one of {SCALER_FITS}, got {scaler_fit!r}")
 
     validate_manifolds_disjoint()
 
@@ -236,7 +252,10 @@ def run_prep(ws: Workspace, debug: bool = False, seed: int = config.PRIMARY_SEED
 
     splits = {"train": train_idx, "val": val_idx, "test": test_idx}
     save_label_artifacts(ws, labels, splits)
-    scalers, combined_chunks = process_manifolds(ws, encoded, splits)
+    fit_mask = None
+    if scaler_fit == "normal":
+        fit_mask = (labels.iloc[train_idx] == "Normal Traffic").to_numpy()
+    scalers, combined_chunks = process_manifolds(ws, encoded, splits, fit_mask=fit_mask)
     save_combined_originals(ws, combined_chunks)
 
     with (ws.outputs_dir / "scalers.pkl").open("wb") as fh:

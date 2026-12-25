@@ -309,6 +309,18 @@ def _add_common_args(p: argparse.ArgumentParser) -> None:
                     help="Workspace root (default: repo root via Workspace.default()).")
 
 
+def _cmd_normal_scaling(args: argparse.Namespace) -> int:
+    from . import normal_scaling
+    normal_scaling.run_campaign(n_jobs=args.n_jobs, debug=args.debug)
+    return 0
+
+
+def _cmd_normal_scaling_report(args: argparse.Namespace) -> int:
+    from . import normal_scaling
+    print(normal_scaling.write_report(debug=args.debug, partial=args.partial, B=args.bootstrap))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="uav-tda")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -383,6 +395,22 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--watchdog", type=float, default=900.0,
                    help="Kill the run if one step exceeds this many seconds (0 = off).")
     p.set_defaults(func=_cmd_latency)
+
+    p = sub.add_parser("normal-scaling",
+                       help="Per-flow evaluation with mu/sigma from training Normal Traffic only "
+                            "(resumable; ~19 h), then paired latency and the comparison report.")
+    p.add_argument("--n-jobs", type=int, default=3)
+    p.add_argument("--debug", action="store_true", help="60 flows, separate cache directory.")
+    p.set_defaults(func=_cmd_normal_scaling)
+
+    p = sub.add_parser("normal-scaling-report",
+                       help="Compare normal-only against published scaling (no rescoring).")
+    p.add_argument("--debug", action="store_true")
+    p.add_argument("--partial", action="store_true",
+                   help="Print an interim comparison on the flows scored so far; writes nothing "
+                        "to results/ or paper/.")
+    p.add_argument("--bootstrap", type=int, default=1000)
+    p.set_defaults(func=_cmd_normal_scaling_report)
 
     p = sub.add_parser("latency-report",
                        help="Re-render LATENCY_RESULTS.md for every measured host (no timing).")
