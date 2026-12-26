@@ -2,7 +2,7 @@
 
 Submission window: 2027-01-11, 9:00 AM to 2027-01-26, 8:00 PM Eastern, on AIAA's Crossmark form.
 Update type: Correction (AIAA Crossmark Policy: "in place of what is misleading or wrong, where the publication is otherwise reliable").
-Numbers: `paper/NORMAL_SCALING_RESULTS.md`, `paper/NORMAL_SCALING_WINDOWED_RESULTS.md`, `paper/NORMAL_SCALING_REFERENCE_CHECK.md`.
+Numbers: `paper/NORMAL_SCALING_RESULTS.md`, `paper/NORMAL_SCALING_WINDOWED_RESULTS.md`, `paper/NORMAL_SCALING_REFERENCE_CHECK.md`, `paper/NO_TOPOLOGY_RESULTS.md`, `paper/NO_TOPOLOGY_WINDOWED_RESULTS.md`.
 
 ## Correction text
 
@@ -20,6 +20,8 @@ We repeated the per-flow full-test and time-windowed evaluations with standardiz
 
 **Windowed variant.** Detection AUCs are 0.87, 0.91, 0.92, and 0.88 for windows of 25, 50, 100, and 200 flows (published 0.87, 0.90, 0.94, and 0.91). The highest AUC falls on the same subspace at every window size for Wormhole (Performance, 0.64 to 0.82), Sybil (Connection, 0.88 to 0.92), and Flooding (Traffic Volume, 0.93 to 0.99), as the dataset's authors predicted. Blackhole is not reliably attributed to any subspace (highest AUC 0.50 to 0.62). The published statement that the windowed variant gives coarser attribution than the per-flow detector therefore no longer holds.
 
+**Added comparison with label-free baselines.** The Limitations section states that a label-free baseline without topology is needed before the method's cost can be justified. We have now run two, using the corrected standardization and the same subspaces, score normalization, and threshold rule. Per flow, the distance to the nearest reference flow reaches an AUC of 0.97 and an isolation forest reaches 0.96, compared with 0.93 for the topological detector. Averaged over windows, both reach 0.97 to 0.99, compared with 0.88 to 0.92. Both cost far less to compute. On this benchmark, persistent homology therefore does not improve detection over these simpler scores.
+
 **Results not repeated.** The ten-seed results and the Raspberry Pi 5 timings use the original standardization. On the M1 Pro, the mean per-flow time rises from 3.4 to 6.1 s in the probe configuration and from 6.5 to 8.2 s in the full configuration, measured in one session; windowed times are essentially unchanged.
 
-The conclusion that attacks can be detected without labeled attack data is supported by the corrected results. The published conclusion that each attack has a clear dominant subspace at the per-flow level is not.
+The conclusion that attacks can be detected without labeled attack data is supported by the corrected results, but the detection performance should not be credited to persistent homology. The published conclusion that each attack has a clear dominant subspace at the per-flow level is not.
