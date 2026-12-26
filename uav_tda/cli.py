@@ -330,6 +330,12 @@ def _cmd_no_topology_windowed(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_subspace_split(args: argparse.Namespace) -> int:
+    from . import subspace_split
+    subspace_split.run(B=args.bootstrap, n_jobs=args.n_jobs)
+    return 0
+
+
 def _cmd_no_topology(args: argparse.Namespace) -> int:
     from . import no_topology
     no_topology.run(B=args.bootstrap, n_jobs=args.n_jobs)
@@ -466,6 +472,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--bootstrap", type=int, default=1000)
     p.add_argument("--n-jobs", type=int, default=3)
     p.set_defaults(func=_cmd_no_topology_windowed)
+
+    p = sub.add_parser("subspace-split",
+                       help="No-topology baselines: one score over all features or three subspace scores.")
+    p.add_argument("--bootstrap", type=int, default=1000)
+    p.add_argument("--n-jobs", type=int, default=3)
+    p.set_defaults(func=_cmd_subspace_split)
 
     p = sub.add_parser("latency-report",
                        help="Re-render LATENCY_RESULTS.md for every measured host (no timing).")
