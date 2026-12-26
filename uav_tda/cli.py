@@ -324,6 +324,12 @@ def _cmd_normal_scaling_windowed(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_no_topology_windowed(args: argparse.Namespace) -> int:
+    from . import no_topology_windowed
+    no_topology_windowed.run(B=args.bootstrap, n_jobs=args.n_jobs)
+    return 0
+
+
 def _cmd_no_topology(args: argparse.Namespace) -> int:
     from . import no_topology
     no_topology.run(B=args.bootstrap, n_jobs=args.n_jobs)
@@ -454,6 +460,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--bootstrap", type=int, default=1000)
     p.add_argument("--n-jobs", type=int, default=3)
     p.set_defaults(func=_cmd_no_topology)
+
+    p = sub.add_parser("no-topology-windowed",
+                       help="The no-topology baselines averaged over the windowed detector's windows.")
+    p.add_argument("--bootstrap", type=int, default=1000)
+    p.add_argument("--n-jobs", type=int, default=3)
+    p.set_defaults(func=_cmd_no_topology_windowed)
 
     p = sub.add_parser("latency-report",
                        help="Re-render LATENCY_RESULTS.md for every measured host (no timing).")
