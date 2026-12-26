@@ -324,6 +324,12 @@ def _cmd_normal_scaling_windowed(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_no_topology(args: argparse.Namespace) -> int:
+    from . import no_topology
+    no_topology.run(B=args.bootstrap, n_jobs=args.n_jobs)
+    return 0
+
+
 def _cmd_normal_scaling_reference(args: argparse.Namespace) -> int:
     from . import normal_scaling_reference
     normal_scaling_reference.run_check(n_jobs=args.n_jobs)
@@ -441,6 +447,13 @@ def build_parser() -> argparse.ArgumentParser:
                             "random flows: separates scaling from reference-cloud effects.")
     p.add_argument("--n-jobs", type=int, default=3)
     p.set_defaults(func=_cmd_normal_scaling_reference)
+
+    p = sub.add_parser("no-topology",
+                       help="Nearest-reference-distance and isolation-forest baselines, scored and "
+                            "compared like the per-flow detector (needs the normal-scaling cache).")
+    p.add_argument("--bootstrap", type=int, default=1000)
+    p.add_argument("--n-jobs", type=int, default=3)
+    p.set_defaults(func=_cmd_no_topology)
 
     p = sub.add_parser("latency-report",
                        help="Re-render LATENCY_RESULTS.md for every measured host (no timing).")
